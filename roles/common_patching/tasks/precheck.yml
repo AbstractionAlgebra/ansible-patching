@@ -31,128 +31,131 @@
     - not common_patching_supported_os | bool
     - common_patching_fail_on_unsupported_os | bool
 
-- name: Define precheck thresholds and process list
-  ansible.builtin.set_fact:
-    common_patching_root_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/') | list | first) | default({}) }}"
-    common_patching_var_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/var') | list | first) | default({}) }}"
-    common_patching_boot_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/boot') | list | first) | default({}) }}"
-    common_patching_lock_process_pattern: >-
-      {{
-        '(^|/)(apt|apt-get|dpkg|unattended-upgrade)(\\s|$)'
-        if ansible_distribution == 'Ubuntu'
-        else
-        '(^|/)(dnf|yum|rpm|packagekitd|packagekit)(\\s|$)'
-      }}
+- name: Run supported host prechecks
+  when: common_patching_supported_os | bool
+  block:
+    - name: Define precheck thresholds and process list
+      ansible.builtin.set_fact:
+        common_patching_root_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/') | list | first) | default({}) }}"
+        common_patching_var_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/var') | list | first) | default({}) }}"
+        common_patching_boot_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/boot') | list | first) | default({}) }}"
+        common_patching_lock_process_pattern: >-
+          {{
+            '(^|/)(apt|apt-get|dpkg|unattended-upgrade)(\\s|$)'
+            if ansible_distribution == 'Ubuntu'
+            else
+            '(^|/)(dnf|yum|rpm|packagekitd|packagekit)(\\s|$)'
+          }}
 
-- name: Fail when root filesystem free space is below minimum
-  ansible.builtin.fail:
-    msg: >-
-      Precheck failed: insufficient disk space
-      / free: {{ ((common_patching_root_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
-      (required: 3072MB)
-  when: (common_patching_root_mount.size_available | default(0) | int) < 3221225472
+    - name: Fail when root filesystem free space is below minimum
+      ansible.builtin.fail:
+        msg: >-
+          Precheck failed: insufficient disk space
+          / free: {{ ((common_patching_root_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
+          (required: 3072MB)
+      when: (common_patching_root_mount.size_available | default(0) | int) < 3221225472
 
-- name: Fail when /var free space is below minimum
-  ansible.builtin.fail:
-    msg: >-
-      Precheck failed: insufficient disk space
-      /var free: {{ ((common_patching_var_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
-      (required: 2048MB)
-  when:
-    - common_patching_var_mount.mount is defined
-    - (common_patching_var_mount.size_available | default(0) | int) < 2147483648
+    - name: Fail when /var free space is below minimum
+      ansible.builtin.fail:
+        msg: >-
+          Precheck failed: insufficient disk space
+          /var free: {{ ((common_patching_var_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
+          (required: 2048MB)
+      when:
+        - common_patching_var_mount.mount is defined
+        - (common_patching_var_mount.size_available | default(0) | int) < 2147483648
 
-- name: Fail when /boot free space is below minimum
-  ansible.builtin.fail:
-    msg: >-
-      Precheck failed: insufficient disk space
-      /boot free: {{ ((common_patching_boot_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
-      (required: 300MB)
-  when:
-    - common_patching_boot_mount.mount is defined
-    - (common_patching_boot_mount.size_available | default(0) | int) < 314572800
+    - name: Fail when /boot free space is below minimum
+      ansible.builtin.fail:
+        msg: >-
+          Precheck failed: insufficient disk space
+          /boot free: {{ ((common_patching_boot_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
+          (required: 300MB)
+      when:
+        - common_patching_boot_mount.mount is defined
+        - (common_patching_boot_mount.size_available | default(0) | int) < 314572800
 
-- name: Check for active package manager processes
-  ansible.builtin.command:
-    argv:
-      - pgrep
-      - -a
-      - -f
-      - "{{ common_patching_lock_process_pattern }}"
-  register: common_patching_lock_processes
-  changed_when: false
-  failed_when: false
+    - name: Check for active package manager processes
+      ansible.builtin.command:
+        argv:
+          - pgrep
+          - -a
+          - -f
+          - "{{ common_patching_lock_process_pattern }}"
+      register: common_patching_lock_processes
+      changed_when: false
+      failed_when: false
 
-- name: Fail when package manager lock processes are active
-  ansible.builtin.fail:
-    msg: >-
-      Precheck failed: package manager lock detected (process running)
-      {{ common_patching_lock_processes.stdout_lines | join('; ') }}
-  when: common_patching_lock_processes.rc == 0
+    - name: Fail when package manager lock processes are active
+      ansible.builtin.fail:
+        msg: >-
+          Precheck failed: package manager lock detected (process running)
+          {{ common_patching_lock_processes.stdout_lines | join('; ') }}
+      when: common_patching_lock_processes.rc == 0
 
-- name: Refresh apt metadata for repository reachability check
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 0
-  register: common_patching_repo_check_result
-  failed_when: false
-  when: ansible_distribution == 'Ubuntu'
+    - name: Refresh apt metadata for repository reachability check
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 0
+      register: common_patching_repo_check_result
+      failed_when: false
+      when: ansible_distribution == 'Ubuntu'
 
-- name: Refresh dnf metadata for repository reachability check
-  ansible.builtin.dnf:
-    update_cache: true
-  register: common_patching_repo_check_result
-  failed_when: false
-  when: ansible_distribution == 'RedHat'
+    - name: Refresh dnf metadata for repository reachability check
+      ansible.builtin.dnf:
+        update_cache: true
+      register: common_patching_repo_check_result
+      failed_when: false
+      when: ansible_distribution == 'RedHat'
 
-- name: Record metadata refresh attempt from precheck
-  ansible.builtin.set_fact:
-    common_patching_metadata_refreshed: true
+    - name: Record metadata refresh attempt from precheck
+      ansible.builtin.set_fact:
+        common_patching_metadata_refreshed: true
 
-- name: Fail when repository metadata refresh fails
-  ansible.builtin.fail:
-    msg: >-
-      Precheck failed: repository metadata refresh failed
-      {{ common_patching_repo_check_result.msg | default(common_patching_repo_check_result.stderr | default('')) | trim }}
-  when: (common_patching_repo_check_result.failed | default(false)) or (common_patching_repo_check_result.rc | default(0) | int) != 0
+    - name: Fail when repository metadata refresh fails
+      ansible.builtin.fail:
+        msg: >-
+          Precheck failed: repository metadata refresh failed
+          {{ common_patching_repo_check_result.msg | default(common_patching_repo_check_result.stderr | default('')) | trim }}
+      when: (common_patching_repo_check_result.failed | default(false)) or (common_patching_repo_check_result.rc | default(0) | int) != 0
 
-- name: Check Ubuntu package database integrity
-  ansible.builtin.command:
-    argv:
-      - dpkg
-      - --audit
-  register: common_patching_package_db_check
-  changed_when: false
-  failed_when: false
-  when: ansible_distribution == 'Ubuntu'
+    - name: Check Ubuntu package database integrity
+      ansible.builtin.command:
+        argv:
+          - dpkg
+          - --audit
+      register: common_patching_package_db_check
+      changed_when: false
+      failed_when: false
+      when: ansible_distribution == 'Ubuntu'
 
-- name: Check RHEL package database integrity
-  ansible.builtin.command:
-    argv:
-      - rpm
-      - --verifydb
-  register: common_patching_package_db_check
-  changed_when: false
-  failed_when: false
-  when: ansible_distribution == 'RedHat'
+    - name: Check RHEL package database integrity
+      ansible.builtin.command:
+        argv:
+          - rpm
+          - --verifydb
+      register: common_patching_package_db_check
+      changed_when: false
+      failed_when: false
+      when: ansible_distribution == 'RedHat'
 
-- name: Fail when Ubuntu package database integrity issues are detected
-  ansible.builtin.fail:
-    msg: >-
-      Precheck failed: package database integrity issue detected
-      {{ common_patching_package_db_check.stdout | default('') | trim }}
-      {{ common_patching_package_db_check.stderr | default('') | trim }}
-  when:
-    - ansible_distribution == 'Ubuntu'
-    - (common_patching_package_db_check.rc | default(0) | int) != 0
-      or
-      (common_patching_package_db_check.stdout | default('') | trim | length) > 0
+    - name: Fail when Ubuntu package database integrity issues are detected
+      ansible.builtin.fail:
+        msg: >-
+          Precheck failed: package database integrity issue detected
+          {{ common_patching_package_db_check.stdout | default('') | trim }}
+          {{ common_patching_package_db_check.stderr | default('') | trim }}
+      when:
+        - ansible_distribution == 'Ubuntu'
+        - (common_patching_package_db_check.rc | default(0) | int) != 0
+          or
+          (common_patching_package_db_check.stdout | default('') | trim | length) > 0
 
-- name: Fail when RHEL package database integrity issues are detected
-  ansible.builtin.fail:
-    msg: >-
-      Precheck failed: package database integrity issue detected
-      {{ common_patching_package_db_check.stderr | default('') | trim }}
-  when:
-    - ansible_distribution == 'RedHat'
-    - (common_patching_package_db_check.rc | default(0) | int) != 0
+    - name: Fail when RHEL package database integrity issues are detected
+      ansible.builtin.fail:
+        msg: >-
+          Precheck failed: package database integrity issue detected
+          {{ common_patching_package_db_check.stderr | default('') | trim }}
+      when:
+        - ansible_distribution == 'RedHat'
+        - (common_patching_package_db_check.rc | default(0) | int) != 0

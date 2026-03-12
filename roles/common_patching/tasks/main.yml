@@ -42,6 +42,18 @@
       ansible.builtin.set_fact:
         common_patching_final_state: "{{ 'unsupported' if common_patching_final_state == 'unsupported' else 'failed' }}"
         common_patching_summary_reason: "{{ common_patching_summary_reason | default('task_failed') }}"
+
+    - name: Re-raise patching failure after recording summary state
+      ansible.builtin.fail:
+        msg: >-
+          Patching failed in task '{{ ansible_failed_task.name | default('unknown') }}':
+          {{
+            ansible_failed_result.msg
+            | default(ansible_failed_result.stderr)
+            | default(ansible_failed_result.stdout)
+            | default('no error details captured')
+          }}
+      when: common_patching_final_state != 'unsupported'
   always:
     - name: Build patching summary
       ansible.builtin.include_tasks: summary.yml
