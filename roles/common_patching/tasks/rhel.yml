@@ -1,0 +1,18 @@
+---
+- name: Apply RHEL package updates
+  ansible.builtin.dnf:
+    name: '*'
+    state: latest
+  register: common_patching_package_result
+
+- name: Check whether needs-restarting is available
+  ansible.builtin.stat:
+    path: /usr/bin/needs-restarting
+  register: common_patching_needs_restarting_binary
+
+- name: Check whether reboot is recommended on RHEL 8 or 9
+  ansible.builtin.command: /usr/bin/needs-restarting -r
+  register: common_patching_needs_restarting_result
+  changed_when: false
+  failed_when: false
+  when: common_patching_needs_restarting_binary.stat.exists | bool

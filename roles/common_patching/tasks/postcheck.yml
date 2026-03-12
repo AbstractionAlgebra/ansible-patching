@@ -1,0 +1,78 @@
+---
+- name: Set update status fact
+  ansible.builtin.set_fact:
+    common_patching_updates_applied: "{{ common_patching_package_result.changed | default(false) | bool }}"
+    common_patching_current_kernel: "{{ ansible_kernel | default('unknown') }}"
+
+- name: Set reboot recommendation for Ubuntu
+  ansible.builtin.set_fact:
+    common_patching_reboot_recommended: "{{ common_patching_reboot_indicator.stat.exists | default(false) | bool }}"
+  when: ansible_distribution == 'Ubuntu'
+
+- name: Set reboot recommendation for RHEL
+  ansible.builtin.set_fact:
+    common_patching_reboot_recommended: >-
+      {{
+        (common_patching_needs_restarting_binary.stat.exists | default(false) | bool)
+        and
+        (common_patching_needs_restarting_result.rc | default(1) == 1)
+      }}
+  when: ansible_distribution == 'RedHat'
+
+- name: Detect next boot kernel on Ubuntu
+  ansible.builtin.command:
+    argv:
+      - readlink
+      - -f
+      - /vmlinuz
+  register: common_patching_next_boot_kernel_result
+  changed_when: false
+  failed_when: false
+  when: ansible_distribution == 'Ubuntu'
+
+- name: Detect next boot kernel on RHEL
+  ansible.builtin.command:
+    argv:
+      - grubby
+      - --default-kernel
+  register: common_patching_next_boot_kernel_result
+  changed_when: false
+  failed_when: false
+  when: ansible_distribution == 'RedHat'
+
+- name: Set next boot kernel fact
+  ansible.builtin.set_fact:
+    common_patching_next_boot_kernel: >-
+      {{
+        (
+          common_patching_next_boot_kernel_result.stdout
+          | default('')
+          | trim
+          | regex_replace('^.*/vmlinuz-', '')
+        )
+        if (common_patching_next_boot_kernel_result.stdout | default('') | trim | length) > 0
+        else
+        (ansible_kernel | default('unknown'))
+      }}
+
+- name: Set final state when updates changed packages and reboot is recommended
+  ansible.builtin.set_fact:
+    common_patching_final_state: updated_reboot_recommended
+    common_patching_summary_reason: reboot_recommended
+  when:
+    - common_patching_updates_applied | bool
+    - common_patching_reboot_recommended | bool
+
+- name: Set final state when updates changed packages and reboot is not recommended
+  ansible.builtin.set_fact:
+    common_patching_final_state: updated
+    common_patching_summary_reason: packages_updated
+  when:
+    - common_patching_updates_applied | bool
+    - not common_patching_reboot_recommended | bool
+
+- name: Set final state when no package updates were needed
+  ansible.builtin.set_fact:
+    common_patching_final_state: no_updates
+    common_patching_summary_reason: no_package_changes
+  when: not common_patching_updates_applied | bool

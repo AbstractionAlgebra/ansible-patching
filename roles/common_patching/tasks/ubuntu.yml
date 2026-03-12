@@ -1,0 +1,11 @@
+---
+- name: Apply Ubuntu package updates
+  ansible.builtin.apt:
+    name: '*'
+    state: latest
+  register: common_patching_package_result
+
+- name: Check Ubuntu reboot-required indicator
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: common_patching_reboot_indicator

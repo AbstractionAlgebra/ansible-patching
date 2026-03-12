@@ -1,0 +1,47 @@
+---
+- name: Initialize common patching state
+  ansible.builtin.set_fact:
+    common_patching_metadata_refreshed: false
+    common_patching_updates_applied: false
+    common_patching_reboot_recommended: false
+    common_patching_final_state: skipped
+    common_patching_summary_reason: role_disabled
+
+- name: End host when common patching is disabled
+  ansible.builtin.include_tasks: summary.yml
+  when: not common_patching_enabled | bool
+
+- name: Stop processing when common patching is disabled
+  ansible.builtin.meta: end_host
+  when: not common_patching_enabled | bool
+
+- name: Run common patching workflow
+  block:
+    - name: Run prechecks
+      ansible.builtin.include_tasks: precheck.yml
+
+    - name: Run Ubuntu patching tasks
+      ansible.builtin.include_tasks: ubuntu.yml
+      when:
+        - common_patching_supported_os | bool
+        - ansible_distribution == 'Ubuntu'
+        - ansible_distribution_version in ['22.04', '24.04']
+
+    - name: Run RHEL patching tasks
+      ansible.builtin.include_tasks: rhel.yml
+      when:
+        - common_patching_supported_os | bool
+        - ansible_distribution == 'RedHat'
+        - ansible_distribution_major_version in ['8', '9']
+
+    - name: Run postchecks
+      ansible.builtin.include_tasks: postcheck.yml
+      when: common_patching_supported_os | bool
+  rescue:
+    - name: Mark failed patching state
+      ansible.builtin.set_fact:
+        common_patching_final_state: "{{ 'unsupported' if common_patching_final_state == 'unsupported' else 'failed' }}"
+        common_patching_summary_reason: "{{ common_patching_summary_reason | default('task_failed') }}"
+  always:
+    - name: Build patching summary
+      ansible.builtin.include_tasks: summary.yml

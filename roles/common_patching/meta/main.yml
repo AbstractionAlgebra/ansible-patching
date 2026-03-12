@@ -1,0 +1,17 @@
+---
+galaxy_info:
+  role_name: common_patching
+  author: OpenAI
+  description: Minimal distro-aware routine patching role for Ubuntu 22.04, Ubuntu 24.04, RHEL 8, and RHEL 9.
+  license: MIT
+  min_ansible_version: '2.10'
+  platforms:
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+    - name: EL
+      versions:
+        - '8'
+        - '9'
+dependencies: []

@@ -1,0 +1,6 @@
+---
+common_patching_enabled: true
+common_patching_reboot_policy: detect_only
+common_patching_fail_on_unsupported_os: true
+common_patching_verbose_summary: true
+common_patching_host_class: ""
