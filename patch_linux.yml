@@ -78,6 +78,7 @@
         executable: /bin/bash
       register: common_patching_summary_table
       delegate_to: localhost
+      become: false
       run_once: true
       changed_when: false
       when: common_patching_verbose_summary | bool
@@ -87,5 +88,6 @@
         seconds: 1
         prompt: "{{ common_patching_summary_table.stdout }}"
       delegate_to: localhost
+      become: false
       run_once: true
       when: common_patching_verbose_summary | bool

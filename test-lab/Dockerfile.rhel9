@@ -1,8 +1,15 @@
-# RHEL 9 (UBI) - pinned to older release so packages need updates
-FROM redhat/ubi9:9.4
+# RHEL 9 (UBI) — staleness controlled by BASE_IMAGE build arg.
+#
+# Default: redhat/ubi9:9.5. The "stale" compose service overrides BASE_IMAGE
+# with an older minor (e.g. redhat/ubi9:9.1) so the role's dnf upgrade has
+# real work — UBI repos always serve the current 9.x, so an old minor base
+# image gets a multi-month delta on first patch.
+# Note: redhat/ubi9:9.0 was retired from Docker Hub, 9.1 is the oldest 9.x.
+ARG BASE_IMAGE=redhat/ubi9:9.5
+FROM ${BASE_IMAGE}
 
-# Install SSH server, Python, and sudo
-RUN dnf install -y openssh-server python3 sudo && \
+# Install SSH server, Python, sudo, and procps-ng (for pgrep used by precheck)
+RUN dnf install -y openssh-server python3 sudo procps-ng && \
     dnf clean all
 
 # Generate host keys
@@ -27,7 +34,11 @@ RUN printf '%s\n' \
     'Subsystem sftp /usr/libexec/openssh/sftp-server' \
     > /etc/ssh/sshd_config
 
-# Fix PAM for container — minimal sshd PAM + working sudo
+# Container PAM stack: pam_permit for auth/account makes the chpasswd below
+# strictly unnecessary today, but it's load-bearing if anyone tightens the
+# `account` line back to pam_unix — without a password set, pam_unix locks
+# the account and SSH login fails with "User account has expired". The
+# CLAUDE.md note about RHEL accounts needing a password documents this trap.
 RUN printf '%s\n' \
     '#%PAM-1.0' \
     'auth       required     pam_permit.so' \
@@ -44,17 +55,22 @@ RUN printf '%s\n' \
     'session    required     pam_unix.so' \
     > /etc/pam.d/sudo
 
-# Create ansible user with sudo — set password to unlock account
+# Create ansible user. The chpasswd is intentional — see PAM note above.
 RUN useradd -m -s /bin/bash ansible && \
     echo "ansible:LockedDummyPass123!" | chpasswd && \
     echo "ansible ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ansible && \
-    chmod 0440 /etc/sudoers.d/ansible
+    chmod 0440 /etc/sudoers.d/ansible && \
+    visudo -cf /etc/sudoers.d/ansible
 
-# Setup SSH key for ansible user
+# Install the test SSH key
 RUN mkdir -p /home/ansible/.ssh && chmod 700 /home/ansible/.ssh
 COPY test_key.pub /home/ansible/.ssh/authorized_keys
 RUN chmod 600 /home/ansible/.ssh/authorized_keys && \
     chown -R ansible:ansible /home/ansible/.ssh
 
 EXPOSE 22
+
+HEALTHCHECK --interval=2s --timeout=3s --retries=30 --start-period=1s \
+  CMD python3 -c "import socket, sys; s=socket.socket(); s.settimeout(2); sys.exit(s.connect_ex(('127.0.0.1', 22)))"
+
 CMD ["/usr/sbin/sshd", "-D", "-e"]

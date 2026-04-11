@@ -1,34 +1,45 @@
-# Ubuntu 22.04 - pinned to older image so packages need updates
-FROM ubuntu:22.04@sha256:a6d2b38300ce017add71440577d5b0a90460d0e57fd7aec21dd0d1b0761bbfb2
+# Ubuntu 22.04 — staleness controlled by BASE_IMAGE build arg.
+#
+# Default: ubuntu:22.04 (moving tag, picks up the latest published image at
+# build time). The "stale" compose service overrides BASE_IMAGE with a
+# pinned older digest so the role finds real upgrade work to do.
+ARG BASE_IMAGE=ubuntu:22.04
+FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install SSH server and Python (required for Ansible)
+# Install SSH server, Python, sudo, and procps (for pgrep used by precheck)
 RUN apt-get update && \
-    apt-get install -y openssh-server python3 python3-apt sudo && \
+    apt-get install -y openssh-server python3 python3-apt sudo procps && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-# Configure SSH
-RUN mkdir -p /run/sshd && \
-    sed -i 's/#PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config && \
+# Generate host keys explicitly — don't rely on the openssh postinst
+RUN ssh-keygen -A && mkdir -p /run/sshd
+
+# Configure SSH for key-only auth
+RUN sed -i 's/#PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config && \
     sed -i 's/#PubkeyAuthentication.*/PubkeyAuthentication yes/' /etc/ssh/sshd_config && \
     echo "PasswordAuthentication no" >> /etc/ssh/sshd_config
 
-# Create ansible user with sudo
+# Create ansible user with passwordless sudo, validated by visudo
 RUN useradd -m -s /bin/bash ansible && \
     echo "ansible ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ansible && \
-    chmod 0440 /etc/sudoers.d/ansible
+    chmod 0440 /etc/sudoers.d/ansible && \
+    visudo -cf /etc/sudoers.d/ansible
 
-# Setup SSH key for ansible user
+# Install the test SSH key
 RUN mkdir -p /home/ansible/.ssh && chmod 700 /home/ansible/.ssh
 COPY test_key.pub /home/ansible/.ssh/authorized_keys
 RUN chmod 600 /home/ansible/.ssh/authorized_keys && \
     chown -R ansible:ansible /home/ansible/.ssh
 
-# Deliberately leave package cache stale so updates are needed
-# Invalidate cache so apt sees outdated state
+# Leave package cache empty so the role's precheck performs a real refresh
 RUN rm -rf /var/lib/apt/lists/*
 
 EXPOSE 22
-CMD ["/usr/sbin/sshd", "-D"]
+
+HEALTHCHECK --interval=2s --timeout=3s --retries=30 --start-period=1s \
+  CMD python3 -c "import socket, sys; s=socket.socket(); s.settimeout(2); sys.exit(s.connect_ex(('127.0.0.1', 22)))"
+
+CMD ["/usr/sbin/sshd", "-D", "-e"]

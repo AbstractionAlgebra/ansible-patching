@@ -31,7 +31,6 @@
   ansible.builtin.stat:
     path: /usr/bin/needs-restarting
   register: common_patching_needs_restarting_binary
-  when: not (common_patching_needs_restarting_binary.stat.exists | bool)
 
 - name: Check whether reboot is recommended on RHEL 8 or 9
   ansible.builtin.command: /usr/bin/needs-restarting -r
