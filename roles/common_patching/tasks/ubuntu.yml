@@ -4,7 +4,24 @@
     name: '*'
     state: latest
     update_cache: false
+    dpkg_options: 'force-confdef,force-confold'
+    default_release: "{{ (ansible_distribution_release ~ '-security') if (common_patching_security_only | bool) else omit }}"
+  environment:
+    DEBIAN_FRONTEND: noninteractive
   register: common_patching_package_result
+  async: "{{ common_patching_upgrade_async_seconds | int }}"
+  poll: "{{ common_patching_upgrade_poll_seconds | int }}"
+
+- name: Autoremove obsolete Ubuntu packages
+  ansible.builtin.apt:
+    autoremove: true
+    purge: true
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: common_patching_autoremove_result
+  when:
+    - common_patching_autoremove | bool
+    - common_patching_package_result is succeeded
 
 - name: Check Ubuntu reboot-required indicator
   ansible.builtin.stat:

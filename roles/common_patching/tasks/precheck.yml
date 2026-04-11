@@ -43,10 +43,10 @@
       ansible.builtin.set_fact:
         common_patching_lock_process_pattern: >-
           {{
-            '(^|/)(apt|apt-get|dpkg|unattended-upgrade)(\\s|$)'
+            '(^|/)(apt|apt-get|dpkg|unattended-upgrade)([[:space:]]|$)'
             if ansible_distribution == 'Ubuntu'
             else
-            '(^|/)(dnf|yum|rpm|packagekitd|packagekit)(\\s|$)'
+            '(^|/)(dnf|yum|rpm|packagekitd|packagekit)([[:space:]]|$)'
           }}
 
     - name: Define disk space thresholds
@@ -111,26 +111,17 @@
         update_cache: true
         cache_valid_time: 0
       register: common_patching_repo_check_result
-      failed_when: false
       when: ansible_distribution == 'Ubuntu'
 
     - name: Refresh dnf metadata for repository reachability check
       ansible.builtin.dnf:
         update_cache: true
       register: common_patching_repo_check_result
-      failed_when: false
       when: ansible_distribution == 'RedHat'
 
-    - name: Record metadata refresh attempt from precheck
+    - name: Record successful metadata refresh from precheck
       ansible.builtin.set_fact:
         common_patching_metadata_refreshed: true
-
-    - name: Fail when repository metadata refresh fails
-      ansible.builtin.fail:
-        msg: >-
-          Precheck failed: repository metadata refresh failed
-          {{ common_patching_repo_check_result.msg | default(common_patching_repo_check_result.stderr | default('')) | trim }}
-      when: (common_patching_repo_check_result.failed | default(false)) or (common_patching_repo_check_result.rc | default(0) | int) != 0
 
     - name: Check Ubuntu package database integrity
       ansible.builtin.command:

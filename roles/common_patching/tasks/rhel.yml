@@ -3,12 +3,35 @@
   ansible.builtin.dnf:
     name: '*'
     state: latest
+    security: "{{ common_patching_security_only | bool }}"
   register: common_patching_package_result
+  async: "{{ common_patching_upgrade_async_seconds | int }}"
+  poll: "{{ common_patching_upgrade_poll_seconds | int }}"
+
+- name: Autoremove obsolete RHEL packages
+  ansible.builtin.dnf:
+    autoremove: true
+  register: common_patching_autoremove_result
+  when:
+    - common_patching_autoremove | bool
+    - common_patching_package_result is succeeded
 
 - name: Check whether needs-restarting is available
   ansible.builtin.stat:
     path: /usr/bin/needs-restarting
   register: common_patching_needs_restarting_binary
+
+- name: Install dnf-utils when needs-restarting is missing
+  ansible.builtin.dnf:
+    name: dnf-utils
+    state: present
+  when: not (common_patching_needs_restarting_binary.stat.exists | bool)
+
+- name: Re-check whether needs-restarting is available after install
+  ansible.builtin.stat:
+    path: /usr/bin/needs-restarting
+  register: common_patching_needs_restarting_binary
+  when: not (common_patching_needs_restarting_binary.stat.exists | bool)
 
 - name: Check whether reboot is recommended on RHEL 8 or 9
   ansible.builtin.command: /usr/bin/needs-restarting -r
@@ -16,3 +39,14 @@
   changed_when: false
   failed_when: false
   when: common_patching_needs_restarting_binary.stat.exists | bool
+
+- name: Fail when needs-restarting returned an unexpected exit code
+  ansible.builtin.fail:
+    msg: >-
+      needs-restarting -r returned unexpected exit code
+      {{ common_patching_needs_restarting_result.rc }}
+      (expected 0 = no reboot, 1 = reboot recommended).
+      stderr: {{ common_patching_needs_restarting_result.stderr | default('') | trim }}
+  when:
+    - common_patching_needs_restarting_binary.stat.exists | bool
+    - common_patching_needs_restarting_result.rc not in [0, 1]

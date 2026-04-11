@@ -26,6 +26,10 @@
 #   common_patching_verbose_summary    (default: true)         Print per-host summary table
 #   common_patching_skip_disk_checks   (default: false)        Bypass disk space prechecks
 #   common_patching_host_class         (default: "")           Optional label in summary
+#   common_patching_autoremove         (default: true)         Run apt/dnf autoremove (purge on
+#                                                              Ubuntu) after a successful upgrade
+#                                                              to free /boot and clear orphaned
+#                                                              dependencies. Set false to opt out.
 #
 # Examples:
 #   # Basic run against all hosts

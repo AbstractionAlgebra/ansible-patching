@@ -10,7 +10,7 @@
 - Ubuntu 24.04
 - RHEL 8
 - RHEL 9
-- Unsupported and untested: Any other distribution or version
+- Unsupported and untested: Any other distribution or version. Note that Rocky Linux, AlmaLinux, and Oracle Linux are **not** supported — the role matches `ansible_distribution == 'RedHat'` only.
 
 ## Assumptions
 
@@ -29,6 +29,8 @@ Defaults are defined in `defaults/main.yml`.
 - `common_patching_fail_on_unsupported_os`: Fail on unsupported platforms instead of reporting `unsupported` and continuing. Default: `true`
 - `common_patching_verbose_summary`: Print the per-host summary. Default: `true`
 - `common_patching_host_class`: Optional host classification such as `server`, `workstation`, or `laptop`. It does not change patch behavior in v1.
+- `common_patching_autoremove`: After a successful upgrade, run `apt autoremove --purge` (Ubuntu) or `dnf autoremove` (RHEL) to free `/boot` and clear orphaned dependency packages. Default: `true`. Set to `false` on hosts where you manage package retention manually or have hand-installed packages that orphan-detection might sweep.
+- `common_patching_security_only`: Restrict updates to security packages. Default: `false`. **Best-effort only.** On RHEL this maps to `dnf --security`, which is authoritative. On Ubuntu it sets the apt `default_release` to `<codename>-security`, which restricts the candidate pocket but is **not** a true security-only filter — some security fixes are republished to `-updates` and may be missed, and some non-security updates can still be selected. Treat the Ubuntu behavior as a coarse approximation, not a guarantee.
 
 ## Playbook usage
 
