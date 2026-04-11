@@ -1,4 +1,4 @@
-###########################################################################################
+###################################################################################################
 # Patching Linux Playbook, patch_linux.yml
 #
 # Version: 1.3
@@ -37,7 +37,7 @@
 #   # Suppress the summary table (e.g. restricted localhost environments)
 #   ansible-playbook -i inventory.ini patch_linux.yml -e common_patching_verbose_summary=false
 #
-###########################################################################################
+###################################################################################################
 ---
 - name: Routine Linux patching
   hosts: all
