@@ -1,10 +1,10 @@
 ###########################################################################################
 # Patching Linux Playbook, patch_linux.yml
 #
-# Version: 1.2
+# Version: 1.3
 # Created: 2026-03-05
-# Updated: 2026-03-06
-# Created by: Michael Angel, OpenAI Codex
+# Updated: 2026-04-11
+# Created by: Michael Angel, OpenAI Codex, Claude Code
 #
 # Description:
 # - Supports Ubuntu 22.04, Ubuntu 24.04, RHEL 8, and RHEL 9
@@ -12,6 +12,8 @@
 # - Gathers facts, verifies supported OS/version, and routes to apt or dnf tasks
 # - Optionally refreshes package metadata before applying routine updates
 # - Detects whether a reboot is recommended and prints a concise per-host summary
+# - Supports common_patching_skip_disk_checks variable to bypass disk space prechecks (e.g. containers)
+# - Fixed RHEL reboot detection to correctly identify pending restarts via needs-restarting
 #
 ###########################################################################################
 ---
