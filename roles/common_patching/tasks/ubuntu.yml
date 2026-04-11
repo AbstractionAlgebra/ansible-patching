@@ -3,6 +3,7 @@
   ansible.builtin.apt:
     name: '*'
     state: latest
+    update_cache: false
   register: common_patching_package_result
 
 - name: Check Ubuntu reboot-required indicator
