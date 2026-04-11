@@ -34,16 +34,8 @@
 #   # Target only Ubuntu hosts
 #   ansible-playbook -i inventory.ini patch_linux.yml -l ubuntu
 #
-#   # Skip disk checks (required for containers / overlayfs)
-#   ansible-playbook -i inventory.ini patch_linux.yml -e common_patching_skip_disk_checks=true
-#
 #   # Suppress the summary table (e.g. restricted localhost environments)
 #   ansible-playbook -i inventory.ini patch_linux.yml -e common_patching_verbose_summary=false
-#
-#   # Container test run — skip disk checks and suppress summary
-#   ansible-playbook -i test-lab/inventory.ini patch_linux.yml \
-#     -e common_patching_skip_disk_checks=true \
-#     -e common_patching_verbose_summary=false
 #
 ###########################################################################################
 ---
