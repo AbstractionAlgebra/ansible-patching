@@ -34,11 +34,13 @@
 - name: Run supported host prechecks
   when: common_patching_supported_os | bool
   block:
-    - name: Define precheck thresholds and process list
+    - name: Skip disk checks when configured
+      ansible.builtin.debug:
+        msg: "Disk space checks skipped (common_patching_skip_disk_checks=true)"
+      when: common_patching_skip_disk_checks | bool
+
+    - name: Define package manager lock process pattern
       ansible.builtin.set_fact:
-        common_patching_root_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/') | list | first) | default({}) }}"
-        common_patching_var_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/var') | list | first) | default({}) }}"
-        common_patching_boot_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/boot') | list | first) | default({}) }}"
         common_patching_lock_process_pattern: >-
           {{
             '(^|/)(apt|apt-get|dpkg|unattended-upgrade)(\\s|$)'
@@ -47,13 +49,22 @@
             '(^|/)(dnf|yum|rpm|packagekitd|packagekit)(\\s|$)'
           }}
 
+    - name: Define disk space thresholds
+      when: not (common_patching_skip_disk_checks | bool)
+      ansible.builtin.set_fact:
+        common_patching_root_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/') | list | first) | default({}) }}"
+        common_patching_var_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/var') | list | first) | default({}) }}"
+        common_patching_boot_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/boot') | list | first) | default({}) }}"
+
     - name: Fail when root filesystem free space is below minimum
       ansible.builtin.fail:
         msg: >-
           Precheck failed: insufficient disk space
           / free: {{ ((common_patching_root_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
           (required: 3072MB)
-      when: (common_patching_root_mount.size_available | default(0) | int) < 3221225472
+      when:
+        - not (common_patching_skip_disk_checks | bool)
+        - (common_patching_root_mount.size_available | default(0) | int) < 3221225472
 
     - name: Fail when /var free space is below minimum
       ansible.builtin.fail:
@@ -62,6 +73,7 @@
           /var free: {{ ((common_patching_var_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
           (required: 2048MB)
       when:
+        - not (common_patching_skip_disk_checks | bool)
         - common_patching_var_mount.mount is defined
         - (common_patching_var_mount.size_available | default(0) | int) < 2147483648
 
@@ -72,6 +84,7 @@
           /boot free: {{ ((common_patching_boot_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
           (required: 300MB)
       when:
+        - not (common_patching_skip_disk_checks | bool)
         - common_patching_boot_mount.mount is defined
         - (common_patching_boot_mount.size_available | default(0) | int) < 314572800
 

@@ -1,0 +1,60 @@
+# RHEL 8 (UBI) - pinned to older release so packages need updates
+FROM redhat/ubi8:8.10
+
+# Install SSH server, Python, and sudo
+RUN dnf install -y openssh-server python3 sudo && \
+    dnf clean all
+
+# Generate host keys
+RUN ssh-keygen -A && mkdir -p /var/run/sshd
+
+# Replace sshd_config entirely for clean container operation
+RUN printf '%s\n' \
+    'Port 22' \
+    'HostKey /etc/ssh/ssh_host_rsa_key' \
+    'HostKey /etc/ssh/ssh_host_ecdsa_key' \
+    'HostKey /etc/ssh/ssh_host_ed25519_key' \
+    'SyslogFacility AUTHPRIV' \
+    'PermitRootLogin prohibit-password' \
+    'PubkeyAuthentication yes' \
+    'AuthorizedKeysFile .ssh/authorized_keys' \
+    'PasswordAuthentication no' \
+    'GSSAPIAuthentication no' \
+    'UsePAM yes' \
+    'X11Forwarding no' \
+    'PrintMotd no' \
+    'AcceptEnv LANG LC_*' \
+    'Subsystem sftp /usr/libexec/openssh/sftp-server' \
+    > /etc/ssh/sshd_config
+
+# Fix PAM for container — minimal sshd PAM + working sudo
+RUN printf '%s\n' \
+    '#%PAM-1.0' \
+    'auth       required     pam_permit.so' \
+    'account    required     pam_permit.so' \
+    'session    required     pam_unix.so' \
+    'session    optional     pam_keyinit.so force revoke' \
+    > /etc/pam.d/sshd && \
+    printf '%s\n' \
+    '#%PAM-1.0' \
+    'auth       sufficient   pam_rootok.so' \
+    'auth       sufficient   pam_unix.so try_first_pass nullok' \
+    'auth       required     pam_deny.so' \
+    'account    required     pam_permit.so' \
+    'session    required     pam_unix.so' \
+    > /etc/pam.d/sudo
+
+# Create ansible user with sudo — set password to unlock account
+RUN useradd -m -s /bin/bash ansible && \
+    echo "ansible:LockedDummyPass123!" | chpasswd && \
+    echo "ansible ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ansible && \
+    chmod 0440 /etc/sudoers.d/ansible
+
+# Setup SSH key for ansible user
+RUN mkdir -p /home/ansible/.ssh && chmod 700 /home/ansible/.ssh
+COPY test_key.pub /home/ansible/.ssh/authorized_keys
+RUN chmod 600 /home/ansible/.ssh/authorized_keys && \
+    chown -R ansible:ansible /home/ansible/.ssh
+
+EXPOSE 22
+CMD ["/usr/sbin/sshd", "-D", "-e"]

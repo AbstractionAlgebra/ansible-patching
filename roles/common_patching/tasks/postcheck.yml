@@ -15,7 +15,7 @@
       {{
         (common_patching_needs_restarting_binary.stat.exists | default(false) | bool)
         and
-        (common_patching_needs_restarting_result.rc | default(1) == 1)
+        ((common_patching_needs_restarting_result.rc | default(1)) == 1)
       }}
   when: ansible_distribution == 'RedHat'
 
