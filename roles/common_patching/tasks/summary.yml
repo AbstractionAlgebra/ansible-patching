@@ -6,6 +6,7 @@
       host_class: "{{ common_patching_host_class | default('') }}"
       metadata_refresh_attempted: "{{ common_patching_metadata_refreshed | bool }}"
       updates_applied: "{{ common_patching_updates_applied | bool }}"
+      packages_updated: "{{ common_patching_packages_updated | default(0) | int }}"
       reboot_recommended: "{{ common_patching_reboot_recommended | bool }}"
       current_kernel: "{{ common_patching_current_kernel | default(ansible_kernel | default('unknown')) }}"
       next_boot_kernel: "{{ common_patching_next_boot_kernel | default(ansible_kernel | default('unknown')) }}"

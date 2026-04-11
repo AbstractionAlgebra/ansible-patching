@@ -3,6 +3,7 @@
   ansible.builtin.set_fact:
     common_patching_metadata_refreshed: false
     common_patching_updates_applied: false
+    common_patching_packages_updated: 0
     common_patching_reboot_recommended: false
     common_patching_final_state: skipped
     common_patching_summary_reason: role_disabled

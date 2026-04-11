@@ -1,7 +1,7 @@
 ###################################################################################################
 # Patching Linux Playbook, patch_linux.yml
 #
-# Version: 1.3
+# Version: 1.4
 # Created: 2026-03-05
 # Updated: 2026-04-11
 # Created by: Michael Angel, OpenAI Codex, Claude Code
@@ -26,6 +26,9 @@
 #   common_patching_verbose_summary    (default: true)         Print per-host summary table
 #   common_patching_skip_disk_checks   (default: false)        Bypass disk space prechecks
 #   common_patching_host_class         (default: "")           Optional label in summary
+#   common_patching_security_only      (default: false)        Restrict updates to security packages
+#                                                              (authoritative on RHEL; best-effort on
+#                                                              Ubuntu — see role README)
 #   common_patching_autoremove         (default: true)         Run apt/dnf autoremove (purge on
 #                                                              Ubuntu) after a successful upgrade
 #                                                              to free /boot and clear orphaned
@@ -37,9 +40,6 @@
 #
 #   # Target only Ubuntu hosts
 #   ansible-playbook -i inventory.ini patch_linux.yml -l ubuntu
-#
-#   # Suppress the summary table (e.g. restricted localhost environments)
-#   ansible-playbook -i inventory.ini patch_linux.yml -e common_patching_verbose_summary=false
 #
 ###################################################################################################
 ---
@@ -60,17 +60,18 @@
   post_tasks:
     - name: Build common patching summary table
       ansible.builtin.shell: |
-        printf "%-16s %-14s %-22s %-22s %-8s %-10s %-24s\n" \
-          "HOST" "OS" "CURRENT_KERNEL" "NEXT_BOOT_KERNEL" "UPDATED" "REBOOT" "STATE"
-        printf "%-16s %-14s %-22s %-22s %-8s %-10s %-24s\n" \
-          "----------------" "--------------" "----------------------" "----------------------" "--------" "----------" "------------------------"
+        printf "%-21s %-14s %-22s %-22s %-8s %-6s %-10s %-24s\n" \
+          "HOST" "OS" "CURRENT_KERNEL" "NEXT_BOOT_KERNEL" "UPDATED" "PKGS" "REBOOT" "STATE"
+        printf "%-21s %-14s %-22s %-22s %-8s %-6s %-10s %-24s\n" \
+          "---------------------" "--------------" "----------------------" "----------------------" "--------" "------" "----------" "------------------------"
         {% for host in ansible_play_hosts_all %}
-        printf "%-16s %-14s %-22s %-22s %-8s %-19b %-24s\n" \
+        printf "%-21s %-14s %-22s %-22s %-8s %-6s %-19b %-24s\n" \
           "{{ host }}" \
           "{{ hostvars[host].common_patching_summary.os | default('unknown') }}" \
           "{{ hostvars[host].common_patching_summary.current_kernel | default('unknown') }}" \
           "{{ hostvars[host].common_patching_summary.next_boot_kernel | default('unknown') }}" \
           "{{ hostvars[host].common_patching_summary.updates_applied | default(false) }}" \
+          "{{ hostvars[host].common_patching_summary.packages_updated | default(0) }}" \
           "{{ '\033[31mrecommended\033[0m' if (hostvars[host].common_patching_summary.reboot_recommended | default(false)) else '\033[32mnot_needed\033[0m' }}" \
           "{{ hostvars[host].common_patching_summary.final_state | default('unknown') }}"
         {% endfor %}

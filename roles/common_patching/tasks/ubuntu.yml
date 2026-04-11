@@ -12,6 +12,15 @@
   async: "{{ common_patching_upgrade_async_seconds | int }}"
   poll: "{{ common_patching_upgrade_poll_seconds | int }}"
 
+- name: Count Ubuntu packages upgraded
+  ansible.builtin.set_fact:
+    common_patching_packages_updated: >-
+      {{
+        (common_patching_package_result.stdout | default(''))
+        | regex_search('(\d+)\s+upgraded', '\1')
+        | default(['0'], true) | first | int
+      }}
+
 - name: Autoremove obsolete Ubuntu packages
   ansible.builtin.apt:
     autoremove: true
