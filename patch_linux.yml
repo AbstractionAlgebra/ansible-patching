@@ -7,13 +7,43 @@
 # Created by: Michael Angel, OpenAI Codex, Claude Code
 #
 # Description:
-# - Supports Ubuntu 22.04, Ubuntu 24.04, RHEL 8, and RHEL 9
-# - Uses the common_patching role for routine operating system package patching
-# - Gathers facts, verifies supported OS/version, and routes to apt or dnf tasks
-# - Optionally refreshes package metadata before applying routine updates
-# - Detects whether a reboot is recommended and prints a concise per-host summary
-# - Supports common_patching_skip_disk_checks variable to bypass disk space prechecks (e.g. containers)
-# - Fixed RHEL reboot detection to correctly identify pending restarts via needs-restarting
+#   Applies all available OS package updates to Ubuntu 22.04/24.04 and RHEL 8/9 hosts
+#   via the common_patching role. Never reboots — reboot need is detected and reported only.
+#
+#   Workflow (per host):
+#     1. Precheck  — validates disk space (/ >= 3 GB, /var >= 2 GB, /boot >= 300 MB),
+#                    checks for active package manager locks, refreshes repo metadata,
+#                    and audits package database integrity (dpkg --audit / rpm --verifydb)
+#     2. Patch     — Ubuntu: apt upgrade *  |  RHEL: dnf upgrade *
+#     3. Postcheck — determines reboot need (Ubuntu: /var/run/reboot-required;
+#                    RHEL: needs-restarting -r) and resolves next-boot kernel
+#     4. Summary   — records per-host facts; playbook prints a colored table at the end
+#
+# Variables (set in group_vars, host_vars, or -e on the command line):
+#   common_patching_enabled            (default: true)         Skip role entirely when false
+#   common_patching_reboot_policy      (default: detect_only)  Only supported value in v1
+#   common_patching_fail_on_unsupported_os (default: true)     Fail vs. skip unsupported OS
+#   common_patching_verbose_summary    (default: true)         Print per-host summary table
+#   common_patching_skip_disk_checks   (default: false)        Bypass disk space prechecks
+#   common_patching_host_class         (default: "")           Optional label in summary
+#
+# Examples:
+#   # Basic run against all hosts
+#   ansible-playbook -i inventory.ini patch_linux.yml
+#
+#   # Target only Ubuntu hosts
+#   ansible-playbook -i inventory.ini patch_linux.yml -l ubuntu
+#
+#   # Skip disk checks (required for containers / overlayfs)
+#   ansible-playbook -i inventory.ini patch_linux.yml -e common_patching_skip_disk_checks=true
+#
+#   # Suppress the summary table (e.g. restricted localhost environments)
+#   ansible-playbook -i inventory.ini patch_linux.yml -e common_patching_verbose_summary=false
+#
+#   # Container test run — skip disk checks and suppress summary
+#   ansible-playbook -i test-lab/inventory.ini patch_linux.yml \
+#     -e common_patching_skip_disk_checks=true \
+#     -e common_patching_verbose_summary=false
 #
 ###########################################################################################
 ---
