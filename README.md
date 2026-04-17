@@ -1,20 +1,107 @@
 # ansible-patching
 
-Small Ansible repo for routine Linux package patching.
+Ansible playbook + role for routine OS package patching on Ubuntu 22.04/24.04 and RHEL 8/9. Designed for 50+ systems across isolated and air-gapped networks. Never reboots — reboot need is detected and reported only.
 
-## Contents
+## Supported platforms
 
-- `patch_linux.yml`: companion playbook that targets hosts and runs the role
-- `roles/common_patching`: distro-aware patching role for supported Ubuntu and RHEL hosts
+- Ubuntu 22.04, 24.04
+- RHEL 8, 9
 
-## Usage
+Rocky Linux, AlmaLinux, and Oracle Linux are **not** supported (role matches `ansible_distribution == 'RedHat'` only).
+
+## Quick start
 
 ```bash
-ansible-playbook -i inventory patch_linux.yml
+ansible-playbook -i inventory.ini patch_linux.yml
 ```
 
-## Role documentation
+Limit to a subset of hosts or override defaults:
 
-See the role README for supported platforms, variables, behavior, and limitations:
+```bash
+ansible-playbook -i inventory.ini patch_linux.yml -l ubuntu
+ansible-playbook -i inventory.ini patch_linux.yml -e common_patching_verbose_summary=false
+```
 
-- [common_patching role README](roles/common_patching/README.md)
+## Workflow
+
+Each host runs four phases in order:
+
+1. **Precheck** — validates disk space (`/` ≥ 3 GB, `/var` ≥ 2 GB, `/boot` ≥ 300 MB), checks for active package locks, refreshes repo metadata, and audits package DB integrity (`dpkg --audit` / `rpm --verifydb`).
+2. **Patch** — Ubuntu: `apt upgrade *` | RHEL: `dnf upgrade *`
+3. **Postcheck** — detects reboot need (Ubuntu: `/var/run/reboot-required`; RHEL: `needs-restarting -r`) and resolves next-boot kernel.
+4. **Summary** — records per-host facts; playbook prints a colored table at the end.
+
+## Variables
+
+All variables use the `common_patching_` prefix. Set them in `group_vars`, `host_vars`, or via `-e`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `common_patching_enabled` | `true` | Enable or skip the role entirely |
+| `common_patching_reboot_policy` | `detect_only` | Only supported value in v1; role never reboots |
+| `common_patching_fail_on_unsupported_os` | `true` | Fail vs. skip on unsupported OS |
+| `common_patching_verbose_summary` | `true` | Print per-host summary table |
+| `common_patching_skip_disk_checks` | `false` | Bypass disk space prechecks (use for containers) |
+| `common_patching_host_class` | `""` | Optional label in summary; no behavior change |
+| `common_patching_security_only` | `false` | Restrict to security packages. Authoritative on RHEL (`dnf --security`); best-effort on Ubuntu (restricts candidate pocket but not a guaranteed filter) |
+| `common_patching_autoremove` | `true` | Run `apt autoremove --purge` / `dnf autoremove` after upgrade to free `/boot` and clear orphaned packages |
+
+## Output
+
+When `common_patching_verbose_summary` is enabled, the playbook prints a table per host showing: hostname, OS, current kernel, next-boot kernel, updates applied, package count, reboot status, and final state.
+
+**Final states:**
+
+| State | Meaning |
+|---|---|
+| `no_updates` | Host was already current |
+| `updated` | Packages updated; no reboot needed |
+| `updated_reboot_recommended` | Packages updated; reboot recommended |
+| `failed` | Patching failed; error recorded in summary |
+| `unsupported` | OS not in the supported list |
+| `skipped` | Role disabled via `common_patching_enabled: false` |
+
+## Assumptions
+
+- SSH access and `become` privilege escalation are already configured.
+- Managed hosts have working package repositories.
+- Repository definitions and GPG trust are managed outside this role.
+- Control node: Ubuntu 22.04, Ansible ≥ 2.10.8.
+
+## Limitations
+
+- No repository or GPG key management.
+- No release-upgrade logic (major version bumps).
+- No automatic reboots or application-specific restart handling.
+- No package exclusions or pinning.
+- Ubuntu `security_only` is a best-effort pocket filter, not a guaranteed security-only mode.
+
+## Troubleshooting
+
+| Symptom | Action |
+|---|---|
+| `unsupported` state | Confirm host reports a supported OS fact; set `common_patching_fail_on_unsupported_os=false` to skip instead of fail |
+| Privilege error | Confirm `become` works and the remote user can run the package manager |
+| Package lock | Wait for the competing process or clear the lock, then re-run |
+| Repo/GPG failure | Fix repository config outside this role |
+| Summary table breaks | Use `-e common_patching_verbose_summary=false` in environments with `no_new_privileges` set |
+
+## Test lab
+
+A Docker-based test environment lives in `test-lab/`. It spins up an 8-host matrix (Ubuntu 22.04/24.04 + RHEL 8/9, current and stale variants) plus two broken-repo containers for rescue-path testing.
+
+```bash
+# Full matrix run with assertions
+./test-lab/run-test.sh --reset --matrix
+
+# Idempotency check (second run must report no changes)
+./test-lab/run-test.sh --reset --matrix --idempotent
+
+# Broken-repo containers (expects ansible-playbook to fail)
+./test-lab/run-test.sh --reset --broken
+
+# Tear down and reclaim disk
+./test-lab/run-test.sh --down --prune
+```
+
+See [`test-lab/`](test-lab/) and [`roles/common_patching/README.md`](roles/common_patching/README.md) for deeper detail.
