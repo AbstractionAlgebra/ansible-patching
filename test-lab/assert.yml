@@ -1,0 +1,76 @@
+---
+# test-lab/assert.yml — Validate playbook results against expected outcomes.
+#
+# Run as part of the same `ansible-playbook` invocation as patch_linux.yml so
+# that hostvars (specifically common_patching_summary) carry over between
+# plays. Example:
+#
+#   ansible-playbook -i test-lab/inventory.ini \
+#     patch_linux.yml test-lab/assert.yml \
+#     -e test_phase=initial
+#
+# Phases:
+#   test_phase=initial    (default) — first patch run.
+#                                     Stale hosts must report updates_applied=true.
+#                                     All non-broken hosts must succeed.
+#   test_phase=idempotent           — second run after initial.
+#                                     ALL hosts must report updates_applied=false
+#                                     and final_state=no_updates.
+- name: Assert test-lab patching results
+  hosts: all
+  gather_facts: false
+  vars:
+    test_phase: initial
+  tasks:
+    - name: Assert summary fact is present
+      ansible.builtin.assert:
+        that:
+          - common_patching_summary is defined
+          - common_patching_summary.final_state is defined
+        fail_msg: |
+          Host {{ inventory_hostname }} did not produce common_patching_summary.
+          The role's always: block did not run, which usually means a fact
+          required by summary.yml errored before the include_tasks fired.
+
+    - name: Assert host succeeded
+      ansible.builtin.assert:
+        that:
+          - common_patching_summary.final_state in ['no_updates', 'updated', 'updated_reboot_recommended']
+        fail_msg: |
+          Host {{ inventory_hostname }} expected success but reported
+          final_state={{ common_patching_summary.final_state }}.
+
+    - name: Assert stale hosts applied updates on the initial run
+      ansible.builtin.assert:
+        that:
+          - common_patching_summary.updates_applied | bool
+          - common_patching_summary.final_state in ['updated', 'updated_reboot_recommended']
+        fail_msg: |
+          Stale host {{ inventory_hostname }} expected updates_applied=true on
+          the initial run but reported
+          updates_applied={{ common_patching_summary.updates_applied }}
+          final_state={{ common_patching_summary.final_state }}.
+
+          The image is supposed to be old enough that the role finds work to
+          do. If this fires, the BASE_IMAGE pin in docker-compose.yml has
+          aged past upstream — refresh it to an older minor (RHEL) or an
+          older digest (Ubuntu) and rebuild.
+      when:
+        - test_phase == 'initial'
+        - "'stale' in group_names"
+
+    - name: Assert idempotency on the second run (no host should change)
+      ansible.builtin.assert:
+        that:
+          - not (common_patching_summary.updates_applied | bool)
+          - common_patching_summary.final_state == 'no_updates'
+        fail_msg: |
+          Host {{ inventory_hostname }} expected no_updates on the idempotent
+          run but reported
+          updates_applied={{ common_patching_summary.updates_applied }}
+          final_state={{ common_patching_summary.final_state }}.
+
+          Either an upgrade task is non-idempotent, or new packages were
+          published upstream between the two runs (rare but possible — try
+          again on a quieter day before treating this as a regression).
+      when: test_phase == 'idempotent'
