@@ -1,8 +1,8 @@
 ---
 - name: Apply RHEL package updates
   ansible.builtin.dnf:
-    name: '*'
-    state: latest
+    upgrade: 'all'
+    exclude: "{{ common_patching_exclude_packages | join(',') if common_patching_exclude_packages | length > 0 else omit }}"
   register: common_patching_package_result
 
 - name: Check whether needs-restarting is available

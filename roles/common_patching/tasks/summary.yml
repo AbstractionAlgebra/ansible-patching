@@ -1,13 +1,4 @@
-- name: Set reboot recommendation display text
-  ansible.builtin.set_fact:
-    common_patching_reboot_recommended_display: >-
-      {{
-        '\u001b[31mTrue\u001b[0m'
-        if (common_patching_reboot_recommended | bool)
-        else
-        '\u001b[32mFalse\u001b[0m'
-      }}
-
+---
 - name: Build common patching summary
   ansible.builtin.set_fact:
     common_patching_summary:
@@ -17,7 +8,53 @@
       metadata_refresh_attempted: "{{ common_patching_metadata_refreshed | bool }}"
       updates_applied: "{{ common_patching_updates_applied | bool }}"
       reboot_recommended: "{{ common_patching_reboot_recommended | bool }}"
-      reboot_recommended_display: "{{ common_patching_reboot_recommended_display }}"
       current_kernel: "{{ common_patching_current_kernel | default(ansible_kernel | default('unknown')) }}"
       next_boot_kernel: "{{ common_patching_next_boot_kernel | default(ansible_kernel | default('unknown')) }}"
+      excluded_packages: "{{ common_patching_exclude_packages }}"
       final_state: "{{ common_patching_final_state }}"
+      error_task: "{{ common_patching_error_task | default('') }}"
+      error_message: "{{ common_patching_error_message | default('') }}"
+
+- name: Compose per-host patching log body
+  ansible.builtin.set_fact:
+    common_patching_log_body: |
+      === Common Patching Log ===
+      host: {{ inventory_hostname }}
+      timestamp: {{ ansible_date_time.iso8601 | default('unknown') }}
+      os: {{ ansible_distribution | default('unknown') }} {{ ansible_distribution_version | default('unknown') }}
+      host_class: {{ common_patching_host_class | default('') }}
+      final_state: {{ common_patching_final_state }}
+      summary_reason: {{ common_patching_summary_reason }}
+      updates_applied: {{ common_patching_updates_applied | bool }}
+      reboot_recommended: {{ common_patching_reboot_recommended | bool }}
+      current_kernel: {{ common_patching_current_kernel | default(ansible_kernel | default('unknown')) }}
+      next_boot_kernel: {{ common_patching_next_boot_kernel | default(ansible_kernel | default('unknown')) }}
+      metadata_refresh_attempted: {{ common_patching_metadata_refreshed | bool }}
+      excluded_packages: {{ common_patching_exclude_packages | to_json }}
+      error_task: {{ common_patching_error_task | default('') or '(none)' }}
+      error_message: {{ common_patching_error_message | default('') or '(none)' }}
+
+      === Package manager output ===
+      {{
+        (common_patching_package_result | default({})).stdout
+        | default((common_patching_package_result | default({})).msg
+                  | default('no package manager output captured'))
+      }}
+  when: common_patching_log_enabled | bool
+
+- name: Ensure patching log directory exists on controller
+  ansible.builtin.file:
+    path: "{{ common_patching_log_dir }}"
+    state: directory
+    mode: '0755'
+  delegate_to: localhost
+  run_once: true
+  when: common_patching_log_enabled | bool
+
+- name: Write per-host patching log on controller
+  ansible.builtin.copy:
+    content: "{{ common_patching_log_body }}"
+    dest: "{{ common_patching_log_dir }}/{{ inventory_hostname }}-{{ ansible_date_time.date | default('unknown') }}.log"
+    mode: '0644'
+  delegate_to: localhost
+  when: common_patching_log_enabled | bool

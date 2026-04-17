@@ -6,6 +6,8 @@
     common_patching_reboot_recommended: false
     common_patching_final_state: skipped
     common_patching_summary_reason: role_disabled
+    common_patching_error_task: ''
+    common_patching_error_message: ''
 
 - name: End host when common patching is disabled
   ansible.builtin.include_tasks: summary.yml
@@ -38,6 +40,19 @@
       ansible.builtin.include_tasks: postcheck.yml
       when: common_patching_supported_os | bool
   rescue:
+    - name: Capture failure details for summary and log
+      ansible.builtin.set_fact:
+        common_patching_error_task: "{{ ansible_failed_task.name | default('unknown') }}"
+        common_patching_error_message: >-
+          {{
+            (
+              ansible_failed_result.msg
+              | default(ansible_failed_result.stderr)
+              | default(ansible_failed_result.stdout)
+              | default('no error details captured')
+            ) | string | trim
+          }}
+
     - name: Mark failed patching state
       ansible.builtin.set_fact:
         common_patching_final_state: "{{ 'unsupported' if common_patching_final_state == 'unsupported' else 'failed' }}"

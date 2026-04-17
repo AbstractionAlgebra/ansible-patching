@@ -7,6 +7,17 @@
       Unsupported common_patching_reboot_policy '{{ common_patching_reboot_policy }}'.
       The only supported value in v1 is 'detect_only'.
 
+- name: Validate exclude_packages is a list
+  ansible.builtin.assert:
+    that:
+      - common_patching_exclude_packages is iterable
+      - common_patching_exclude_packages is not string
+      - common_patching_exclude_packages is not mapping
+    fail_msg: >-
+      common_patching_exclude_packages must be a list.
+      Got type '{{ common_patching_exclude_packages | type_debug }}'
+      with value '{{ common_patching_exclude_packages }}'.
+
 - name: Determine whether host OS is supported
   ansible.builtin.set_fact:
     common_patching_supported_os: >-
@@ -36,15 +47,15 @@
   block:
     - name: Define precheck thresholds and process list
       ansible.builtin.set_fact:
-        common_patching_root_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/') | list | first) | default({}) }}"
-        common_patching_var_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/var') | list | first) | default({}) }}"
-        common_patching_boot_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/boot') | list | first) | default({}) }}"
+        common_patching_root_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/') | list + [{}]) | first }}"
+        common_patching_var_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/var') | list + [{}]) | first }}"
+        common_patching_boot_mount: "{{ (ansible_mounts | selectattr('mount', 'equalto', '/boot') | list + [{}]) | first }}"
         common_patching_lock_process_pattern: >-
           {{
-            '(^|/)(apt|apt-get|dpkg|unattended-upgrade)(\\s|$)'
+            '(^|/)(apt|apt-get|dpkg|unattended-upgrade)([[:space:]]|$)'
             if ansible_distribution == 'Ubuntu'
             else
-            '(^|/)(dnf|yum|rpm|packagekitd|packagekit)(\\s|$)'
+            '(^|/)(dnf|yum|rpm|packagekitd|packagekit)([[:space:]]|$)'
           }}
 
     - name: Fail when root filesystem free space is below minimum
@@ -52,28 +63,28 @@
         msg: >-
           Precheck failed: insufficient disk space
           / free: {{ ((common_patching_root_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
-          (required: 3072MB)
-      when: (common_patching_root_mount.size_available | default(0) | int) < 3221225472
+          (required: {{ common_patching_root_min_mb }}MB)
+      when: (common_patching_root_mount.size_available | default(0) | int) < (common_patching_root_min_mb | int * 1024 * 1024)
 
     - name: Fail when /var free space is below minimum
       ansible.builtin.fail:
         msg: >-
           Precheck failed: insufficient disk space
           /var free: {{ ((common_patching_var_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
-          (required: 2048MB)
+          (required: {{ common_patching_var_min_mb }}MB)
       when:
         - common_patching_var_mount.mount is defined
-        - (common_patching_var_mount.size_available | default(0) | int) < 2147483648
+        - (common_patching_var_mount.size_available | default(0) | int) < (common_patching_var_min_mb | int * 1024 * 1024)
 
     - name: Fail when /boot free space is below minimum
       ansible.builtin.fail:
         msg: >-
           Precheck failed: insufficient disk space
           /boot free: {{ ((common_patching_boot_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
-          (required: 300MB)
+          (required: {{ common_patching_boot_min_mb }}MB)
       when:
         - common_patching_boot_mount.mount is defined
-        - (common_patching_boot_mount.size_available | default(0) | int) < 314572800
+        - (common_patching_boot_mount.size_available | default(0) | int) < (common_patching_boot_min_mb | int * 1024 * 1024)
 
     - name: Check for active package manager processes
       ansible.builtin.command:

@@ -15,7 +15,8 @@
       {{
         (common_patching_needs_restarting_binary.stat.exists | default(false) | bool)
         and
-        (common_patching_needs_restarting_result.rc | default(1) == 1)
+        # rc=1 means reboot needed; default to 0 (not needed) when task was skipped
+        ((common_patching_needs_restarting_result.rc | default(0)) == 1)
       }}
   when: ansible_distribution == 'RedHat'
 
