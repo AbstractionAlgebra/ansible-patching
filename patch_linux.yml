@@ -20,7 +20,6 @@
 #     4. Summary   — records per-host facts; playbook prints a colored table at the end
 #
 # Variables (set in group_vars, host_vars, or -e on the command line):
-#   common_patching_enabled            (default: true)         Skip role entirely when false
 #   common_patching_reboot_policy      (default: detect_only)  Only supported value in v1
 #   common_patching_fail_on_unsupported_os (default: true)     Fail vs. skip unsupported OS
 #   common_patching_verbose_summary    (default: true)         Print per-host summary table
