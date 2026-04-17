@@ -1,0 +1,34 @@
+###############################################################################
+# group_vars example: desktops
+#
+# Copy this file to group_vars/desktops.yml (matching your inventory group
+# name) and adjust values for your environment.
+#
+# All values shown are the role defaults unless noted otherwise.
+###############################################################################
+---
+# Enable or disable patching for this group
+common_patching_enabled: true
+
+# Reboot policy (only 'detect_only' is supported in v1)
+common_patching_reboot_policy: detect_only
+
+# Fail the play if the OS is not in the supported list
+common_patching_fail_on_unsupported_os: false  # overridden: desktops may run non-standard distros
+
+# Print per-host summary table after patching
+common_patching_verbose_summary: true
+
+# Optional host classification label (does not affect behavior in v1)
+common_patching_host_class: "desktop"  # overridden from default ""
+
+# Lower disk thresholds for desktop machines that may have smaller partitions
+common_patching_root_min_mb: 2048   # overridden from default 3072
+common_patching_var_min_mb: 1024    # overridden from default 2048
+common_patching_boot_min_mb: 200    # overridden from default 300
+
+# No exclusions for desktops -- patch everything
+common_patching_exclude_packages: []
+# To hold back GPU driver packages, uncomment below:
+#  - nvidia-driver-535
+#  - cuda-toolkit-12-3

@@ -76,9 +76,12 @@ fi
 if [[ ! -f "$KEY" ]]; then
   echo "🔑 Generating ephemeral test SSH keypair at $KEY"
   ssh-keygen -t ed25519 -N "" -C "ansible-patching-test-lab" -f "$KEY" >/dev/null
-  chmod 600 "$KEY"
-  chmod 644 "$KEY.pub"
 fi
+# Enforce key perms on every run — SSH refuses to load a private key that is
+# group/world-readable, and the key file can land at 0664 after a git clone
+# (umask-dependent) even though it's gitignored in fresh checkouts.
+chmod 600 "$KEY"
+chmod 644 "$KEY.pub"
 
 # ---------- Lifecycle: --down (always runs first if requested) ----------
 if [[ "$DO_DOWN" -eq 1 ]]; then

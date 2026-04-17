@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Ansible patching role + playbook for routine OS package updates across Ubuntu 22.04/24.04 and RHEL 8/9. Targets 50+ systems across isolated/air-gapped networks.
+Ansible patching role + playbook for routine OS package updates across Ubuntu 22.04/24.04 and RHEL 8/9. Targets different networks with between 10 and 50+ systems across isolated/air-gapped networks.
 
 ## Repo Structure
 
