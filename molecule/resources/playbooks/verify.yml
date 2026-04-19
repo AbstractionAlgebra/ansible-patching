@@ -1,0 +1,41 @@
+---
+# Molecule verify — asserts the role produced a well-formed summary on every
+# host and that no host ended in an error state. Ported from the retired
+# test-lab/assert.yml. Runs after converge; hostvars (common_patching_summary)
+# carry over because Molecule keeps the same inventory across plays.
+- name: Verify common_patching outcomes
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Assert summary fact is present
+      ansible.builtin.assert:
+        that:
+          - common_patching_summary is defined
+          - common_patching_summary.final_state is defined
+        fail_msg: |
+          Host {{ inventory_hostname }} did not produce common_patching_summary.
+          The role's always: block did not run, which usually means a fact
+          required by summary.yml errored before the include_tasks fired.
+
+    - name: Assert host ended in a success state
+      ansible.builtin.assert:
+        that:
+          - common_patching_summary.final_state in success_states
+        fail_msg: |
+          Host {{ inventory_hostname }} reported
+          final_state={{ common_patching_summary.final_state }}; expected one
+          of {{ success_states }}.
+      vars:
+        success_states:
+          - no_updates
+          - updated
+          - updated_reboot_recommended
+
+    - name: Assert updates_applied is boolean
+      ansible.builtin.assert:
+        that:
+          - common_patching_summary.updates_applied is defined
+          - common_patching_summary.updates_applied in [true, false]
+        fail_msg: |
+          Host {{ inventory_hostname }} has a malformed
+          common_patching_summary.updates_applied value.

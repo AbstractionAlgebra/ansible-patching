@@ -1,0 +1,6 @@
+---
+# Molecule converge — runs the real patching playbook against whatever
+# instances the active driver scenario provisioned. Path is relative to this
+# file: molecule/resources/playbooks/converge.yml -> repo root is ../../..
+- name: Run patch_linux.yml against molecule-managed instances
+  ansible.builtin.import_playbook: ../../../patch_linux.yml

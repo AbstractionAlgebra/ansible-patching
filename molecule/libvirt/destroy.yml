@@ -1,0 +1,89 @@
+---
+# Molecule delegated-driver destroy hook.
+#
+# Idempotent: rerunning after a clean state must succeed. We iterate the
+# platforms list (not the instance-config) because a partial create might
+# have defined domains without ever writing instance-config.
+- name: Destroy libvirt/KVM instances for Molecule
+  hosts: localhost
+  gather_facts: false
+  vars:
+    libvirt_uri: qemu:///system
+    state_dir: "{{ molecule_ephemeral_directory }}/libvirt-state"
+  tasks:
+    - name: List currently-defined libvirt domains
+      community.libvirt.virt:
+        command: list_vms
+        uri: "{{ libvirt_uri }}"
+      register: defined_domains
+      failed_when: false
+
+    - name: List currently-running libvirt domains
+      community.libvirt.virt:
+        command: list_vms
+        state: running
+        uri: "{{ libvirt_uri }}"
+      register: running_domains
+      failed_when: false
+
+    - name: Destroy (force-stop) managed domains that are running
+      community.libvirt.virt:
+        name: "{{ item.name }}"
+        command: destroy
+        uri: "{{ libvirt_uri }}"
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.name in (running_domains.list_vms | default([]))
+      failed_when: false
+
+    - name: Undefine managed domains (removes nvram + managed storage metadata)
+      community.libvirt.virt:
+        name: "{{ item.name }}"
+        command: undefine
+        uri: "{{ libvirt_uri }}"
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.name in (defined_domains.list_vms | default([]))
+      failed_when: false
+
+    - name: Remove per-instance overlay qcow2 + seed ISO + cloud-init artifacts
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ instance_files | default([]) }}"
+      vars:
+        instance_files: >-
+          {{
+            molecule_yml.platforms
+            | map(attribute='name')
+            | map('regex_replace', '^(.*)$', state_dir ~ '/\1.qcow2')
+            | list
+            +
+            molecule_yml.platforms
+            | map(attribute='name')
+            | map('regex_replace', '^(.*)$', state_dir ~ '/\1-seed.iso')
+            | list
+            +
+            molecule_yml.platforms
+            | map(attribute='name')
+            | map('regex_replace', '^(.*)$', state_dir ~ '/\1-user-data')
+            | list
+            +
+            molecule_yml.platforms
+            | map(attribute='name')
+            | map('regex_replace', '^(.*)$', state_dir ~ '/\1-meta-data')
+            | list
+          }}
+
+    - name: Remove the scenario state directory
+      ansible.builtin.file:
+        path: "{{ state_dir }}"
+        state: absent
+
+    - name: Clear Molecule instance-config
+      ansible.builtin.copy:
+        dest: "{{ molecule_instance_config }}"
+        content: "{{ [] | to_nice_yaml }}"
+        mode: "0644"

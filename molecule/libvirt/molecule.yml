@@ -1,0 +1,95 @@
+---
+# Molecule scenario: libvirt/KVM VMs via the delegated driver.
+#
+# Molecule's "default" driver delegates create/destroy to playbooks in this
+# directory (create.yml / destroy.yml). Those playbooks use the
+# community.libvirt collection + qemu-img + cloud-init NoCloud ISOs to spin
+# up real VMs on the local hypervisor. See README.md for host prerequisites.
+dependency:
+  name: galaxy
+
+driver:
+  name: default
+  options:
+    managed: true
+    # We own create/destroy; Molecule just invokes them.
+    ansible_connection_options:
+      ansible_connection: ssh
+
+platforms:
+  - name: patch-ubuntu2204
+    groups:
+      - patch_targets
+    image: jammy-server-cloudimg-amd64.img
+    image_url: https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img
+    os_family: Debian
+    host_class: ubuntu2204
+    memory: 2048
+    cpus: 2
+
+  - name: patch-ubuntu2404
+    groups:
+      - patch_targets
+    image: noble-server-cloudimg-amd64.img
+    image_url: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+    os_family: Debian
+    host_class: ubuntu2404
+    memory: 2048
+    cpus: 2
+
+  - name: patch-rocky8
+    groups:
+      - patch_targets
+    image: Rocky-8-GenericCloud-Base.latest.x86_64.qcow2
+    image_url: https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2
+    os_family: RedHat
+    host_class: rocky8
+    memory: 2048
+    cpus: 2
+
+  - name: patch-rocky9
+    groups:
+      - patch_targets
+    image: Rocky-9-GenericCloud-Base.latest.x86_64.qcow2
+    image_url: https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2
+    os_family: RedHat
+    host_class: rocky9
+    memory: 2048
+    cpus: 2
+
+provisioner:
+  name: ansible
+  log: true
+  playbooks:
+    prepare: ../resources/playbooks/prepare.yml
+    converge: ../resources/playbooks/converge.yml
+    verify: ../resources/playbooks/verify.yml
+  inventory:
+    group_vars: ../resources/group_vars
+  config_options:
+    defaults:
+      host_key_checking: false
+      stdout_callback: yaml
+      interpreter_python: auto_silent
+    ssh_connection:
+      pipelining: true
+
+verifier:
+  name: ansible
+
+scenario:
+  name: libvirt
+  # Default Molecule test sequence: create -> prepare -> converge ->
+  # idempotence -> verify -> destroy.
+  test_sequence:
+    - dependency
+    - cleanup
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - idempotence
+    - verify
+    - cleanup
+    - destroy

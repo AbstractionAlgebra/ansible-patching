@@ -1,0 +1,30 @@
+---
+# DO NOT COMMIT — this file holds vSphere connection credentials.
+# Copy this file to vsphere_vars.yml and fill in real values.
+# The real vsphere_vars.yml is gitignored at the repo root.
+#
+# Alternative to a vars file: export the same keys as env vars and
+# have create.yml / destroy.yml read them via lookup('env', ...). The
+# vars_files path is easier for local development.
+
+# --- vCenter connection ---
+vcenter_hostname: vcenter.example.com
+vcenter_username: molecule@vsphere.local
+vcenter_password: CHANGEME
+vcenter_validate_certs: true
+
+# --- Placement ---
+vsphere_datacenter: DC01
+vsphere_cluster: Cluster01
+vsphere_folder: /DC01/vm/molecule
+vsphere_datastore: datastore01
+vsphere_network: VM Network
+
+# --- Guest OS customization ---
+# Linux username cloud-init creates on first boot. Molecule connects as
+# this user over SSH with the generated key (see create.yml).
+vsphere_guest_user: ansible
+
+# Path to the Molecule-managed SSH key pair. create.yml generates it
+# if it doesn't exist. Keep this off the repo — ~/.cache is the default.
+vsphere_ssh_key_path: "{{ lookup('env', 'HOME') }}/.cache/molecule-vsphere/id_ed25519"

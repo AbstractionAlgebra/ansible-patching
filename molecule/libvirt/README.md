@@ -1,0 +1,81 @@
+# Molecule scenario: `libvirt`
+
+Spins up real local KVM VMs via libvirt and runs `patch_linux.yml` against them.
+Uses Molecule's delegated (`default`) driver plus the `community.libvirt`
+collection; `create.yml` and `destroy.yml` own the full VM lifecycle.
+
+## Host prerequisites
+
+Install on the workstation that runs `molecule`:
+
+- `libvirt-daemon-system`, `libvirt-clients`, `qemu-kvm`, `qemu-utils`
+  (Debian/Ubuntu) or `libvirt`, `qemu-kvm` (Fedora/RHEL)
+- `cloud-image-utils` (Debian/Ubuntu — provides `cloud-localds`) or the
+  equivalent package on your distro. `genisoimage` / `xorriso` alone is
+  not enough: `create.yml` calls `cloud-localds` directly.
+- `qemu-img` (usually bundled with qemu-utils)
+- Your user added to the `libvirt` group, logged out + back in, so
+  `qemu:///system` works without sudo.
+- Ansible collections: `community.libvirt` and `ansible.posix`.
+  (A consolidated `requirements.yml` is being added separately.)
+
+Verify libvirt is healthy before running:
+
+```
+virsh -c qemu:///system list --all
+virsh -c qemu:///system net-list --all
+```
+
+## Running
+
+```
+molecule test -s libvirt       # full create -> prepare -> converge -> idempotence -> verify -> destroy
+molecule converge -s libvirt   # iterate on the role against existing VMs
+molecule verify -s libvirt     # rerun assertions only
+molecule destroy -s libvirt    # tear down
+```
+
+## Platforms
+
+| Name                | OS base                    | Memory | vCPU |
+| ------------------- | -------------------------- | ------ | ---- |
+| patch-ubuntu2204    | Ubuntu 22.04 cloud qcow2   | 2048   | 2    |
+| patch-ubuntu2404    | Ubuntu 24.04 cloud qcow2   | 2048   | 2    |
+| patch-rocky8        | Rocky Linux 8 cloud qcow2  | 2048   | 2    |
+| patch-rocky9        | Rocky Linux 9 cloud qcow2  | 2048   | 2    |
+
+## Image cache
+
+Upstream qcow2s are downloaded once into `~/.cache/molecule-libvirt/images/`.
+Per-instance overlay disks and cloud-init seed ISOs live in the scenario's
+Molecule ephemeral directory (`~/.cache/molecule/<project>/libvirt/libvirt-state/`)
+and are removed on `destroy`.
+
+Wipe the whole cache to force a fresh image pull:
+
+```
+rm -rf ~/.cache/molecule-libvirt
+```
+
+The per-scenario SSH keypair also lives at `~/.cache/molecule-libvirt/id_ed25519{,.pub}`
+— delete it to rotate.
+
+## Known issues
+
+- **libvirt >= 10.4 networking**: if DHCP leases never appear, check
+  `virsh net-list --all`. If `default` is inactive, `virsh net-start default`
+  (and `virsh net-autostart default` to persist).
+- **Rocky counts as RHEL-family.** The role accepts `RedHat`, `Rocky`, and
+  `AlmaLinux` on `ansible_distribution`. Rocky cloud images therefore
+  exercise the full RHEL patch path — no subscription needed for local
+  testing. True RHEL (`ansible_distribution: RedHat`) still works if you
+  swap in a RHEL qcow2, but it isn't required.
+- **Disk space**: cloud-init qcow2s are thin-provisioned but the overlay +
+  cache will still consume a few GB per platform on first run.
+
+## Collections used by this scenario
+
+The consolidated `requirements.yml` must include:
+
+- `community.libvirt`
+- `ansible.posix` (pulled in transitively by several modules)

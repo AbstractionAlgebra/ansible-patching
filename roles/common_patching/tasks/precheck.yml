@@ -13,7 +13,7 @@
       {{
         (ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['22.04', '24.04'])
         or
-        (ansible_distribution == 'RedHat' and ansible_distribution_major_version in ['8', '9'])
+        (ansible_distribution in ['RedHat', 'Rocky', 'AlmaLinux'] and ansible_distribution_major_version in ['8', '9'])
       }}
 
 - name: Mark unsupported host state
@@ -26,7 +26,7 @@
   ansible.builtin.fail:
     msg: >-
       Unsupported operating system: {{ ansible_distribution }} {{ ansible_distribution_version }}.
-      This role supports Ubuntu 22.04, Ubuntu 24.04, RHEL 8, and RHEL 9 only.
+      This role supports Ubuntu 22.04/24.04 and RHEL-family 8/9 (RedHat, Rocky, AlmaLinux) only.
   when:
     - not common_patching_supported_os | bool
     - common_patching_fail_on_unsupported_os | bool
@@ -117,7 +117,7 @@
       ansible.builtin.dnf:
         update_cache: true
       register: common_patching_repo_check_result
-      when: ansible_distribution == 'RedHat'
+      when: ansible_distribution in ['RedHat', 'Rocky', 'AlmaLinux']
 
     - name: Record successful metadata refresh from precheck
       ansible.builtin.set_fact:
@@ -141,7 +141,7 @@
       register: common_patching_package_db_check
       changed_when: false
       failed_when: false
-      when: ansible_distribution == 'RedHat'
+      when: ansible_distribution in ['RedHat', 'Rocky', 'AlmaLinux']
 
     - name: Fail when Ubuntu package database integrity issues are detected
       ansible.builtin.fail:
@@ -161,5 +161,5 @@
           Precheck failed: package database integrity issue detected
           {{ common_patching_package_db_check.stderr | default('') | trim }}
       when:
-        - ansible_distribution == 'RedHat'
+        - ansible_distribution in ['RedHat', 'Rocky', 'AlmaLinux']
         - (common_patching_package_db_check.rc | default(0) | int) != 0

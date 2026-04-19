@@ -2,15 +2,14 @@
 
 ## Purpose
 
-`common_patching` is a small Ansible role for routine package patching on Ubuntu 22.04, Ubuntu 24.04, RHEL 8, and RHEL 9 hosts. It refreshes package metadata once during precheck, applies standard package updates, detects whether a reboot is recommended, and builds per-host summary data for the companion playbook to display. It does not reboot hosts.
+`common_patching` is a small Ansible role for routine package patching on Ubuntu 22.04, Ubuntu 24.04, and RHEL-family 8/9 hosts (RedHat, Rocky Linux, AlmaLinux). It refreshes package metadata once during precheck, applies standard package updates, detects whether a reboot is recommended, and builds per-host summary data for the companion playbook to display. It does not reboot hosts.
 
 ## Supported platforms
 
 - Ubuntu 22.04
 - Ubuntu 24.04
-- RHEL 8
-- RHEL 9
-- Unsupported and untested: Any other distribution or version. Note that Rocky Linux, AlmaLinux, and Oracle Linux are **not** supported — the role matches `ansible_distribution == 'RedHat'` only.
+- RHEL-family 8 and 9 — covers `RedHat`, `Rocky`, and `AlmaLinux` (matched explicitly on `ansible_distribution`).
+- Unsupported and untested: any other distribution or version. Oracle Linux, CentOS Stream, and other RHEL derivatives can be added by extending the distribution list in `tasks/main.yml` and `tasks/precheck.yml`.
 
 ## Assumptions
 

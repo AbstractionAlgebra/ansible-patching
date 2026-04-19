@@ -17,7 +17,7 @@
         and
         ((common_patching_needs_restarting_result.rc | default(1)) == 1)
       }}
-  when: ansible_distribution == 'RedHat'
+  when: ansible_distribution in ['RedHat', 'Rocky', 'AlmaLinux']
 
 - name: Detect next boot kernel on Ubuntu
   ansible.builtin.command:
@@ -38,7 +38,7 @@
   register: common_patching_next_boot_kernel_result
   changed_when: false
   failed_when: false
-  when: ansible_distribution == 'RedHat'
+  when: ansible_distribution in ['RedHat', 'Rocky', 'AlmaLinux']
 
 - name: Set next boot kernel fact
   ansible.builtin.set_fact:

@@ -1,0 +1,107 @@
+---
+# Molecule scenario: Proxmox VE VMs via the `molecule-proxmox` driver.
+#
+# Targeted driver version: molecule-proxmox 1.1.0
+#   (https://github.com/meffie/molecule-proxmox, PyPI: molecule-proxmox)
+# Schema confirmed from the driver's README (master branch) and PyPI metadata
+# on 2026-04-17. The driver registers itself under the name `molecule-proxmox`
+# and expects FLAT platform keys (no nested `vm:` block). It implements its
+# own create/destroy internally — no create.yml/destroy.yml files are needed.
+#
+# IMPORTANT: molecule-proxmox 1.x is NOT compatible with community.general
+# >= 10.7.0 (proxmox_kvm was split into community.proxmox in that release).
+# Either pin community.general < 10.7 OR also install community.proxmox.
+# See README.md for details.
+dependency:
+  name: galaxy
+
+driver:
+  name: molecule-proxmox
+  options:
+    # Proxmox API connection. Values are read from environment by default so
+    # credentials never live on disk. Alternatively, populate proxmox_vars.yml
+    # (copy from proxmox_vars.yml.example) and source it into the shell before
+    # invoking molecule.
+    api_host: "${PROXMOX_API_HOST:-}"
+    api_user: "${PROXMOX_API_USER:-root@pam}"
+    api_token_id: "${PROXMOX_API_TOKEN_ID:-}"
+    api_token_secret: "${PROXMOX_API_TOKEN_SECRET:-}"
+    node: "${PROXMOX_NODE:-pve01}"
+    # SSH connection settings for the user cloud-init creates inside the VM.
+    ssh_user: "${PROXMOX_SSH_USER:-ansible}"
+    ssh_port: 22
+    ssh_identity_file: "${PROXMOX_SSH_IDENTITY_FILE:-~/.ssh/id_rsa}"
+    # Full clone (not linked) — stale templates would otherwise skew results.
+    full: true
+
+platforms:
+  - name: patch-ubuntu2204
+    template_name: ubuntu-2204-cloudinit-tmpl
+    groups:
+      - patch_targets
+    host_class: ubuntu2204
+    cores: 2
+    memory: 2048
+
+  - name: patch-ubuntu2404
+    template_name: ubuntu-2404-cloudinit-tmpl
+    groups:
+      - patch_targets
+    host_class: ubuntu2404
+    cores: 2
+    memory: 2048
+
+  - name: patch-rhel8
+    # Must be a true RHEL template — the role gates RHEL tasks on
+    # ansible_distribution == 'RedHat'. Rocky/Alma hit the unsupported branch.
+    template_name: rhel-8-cloudinit-tmpl
+    groups:
+      - patch_targets
+    host_class: rhel8
+    cores: 2
+    memory: 2048
+
+  - name: patch-rhel9
+    template_name: rhel-9-cloudinit-tmpl
+    groups:
+      - patch_targets
+    host_class: rhel9
+    cores: 2
+    memory: 2048
+
+provisioner:
+  name: ansible
+  log: true
+  playbooks:
+    prepare: ../resources/playbooks/prepare.yml
+    converge: ../resources/playbooks/converge.yml
+    verify: ../resources/playbooks/verify.yml
+  inventory:
+    group_vars: ../resources/group_vars
+  config_options:
+    defaults:
+      host_key_checking: false
+      stdout_callback: yaml
+      interpreter_python: auto_silent
+    ssh_connection:
+      pipelining: true
+
+verifier:
+  name: ansible
+
+scenario:
+  name: proxmox
+  # Default Molecule test sequence: create -> prepare -> converge ->
+  # idempotence -> verify -> destroy.
+  test_sequence:
+    - dependency
+    - cleanup
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - idempotence
+    - verify
+    - cleanup
+    - destroy

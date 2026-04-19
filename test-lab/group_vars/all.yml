@@ -1,3 +1,0 @@
----
-# Test lab overrides - containers don't report filesystem info correctly
-common_patching_skip_disk_checks: true

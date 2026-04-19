@@ -1,0 +1,44 @@
+---
+# ============================================================================
+# DO NOT COMMIT — THIS FILE CONTAINS PROXMOX API CREDENTIALS
+# ============================================================================
+# Copy to `proxmox_vars.yml` in this directory (or anywhere outside the repo)
+# and fill in real values. `proxmox_vars.yml` is in the repo-root .gitignore.
+#
+# Usage (two options):
+#   1. Export each value as an environment variable before running molecule.
+#      The scenario's molecule.yml resolves driver.options from the matching
+#      PROXMOX_* env vars.
+#         set -a; . ./proxmox_vars.env; set +a        # env-var form
+#
+#   2. Source this YAML into a playbook via `vars_files:` (only useful if you
+#      write custom wrapper tasks; molecule-proxmox itself reads env vars /
+#      driver.options, not arbitrary vars files).
+# ----------------------------------------------------------------------------
+
+# Proxmox API endpoint (hostname or IP of a node in the cluster).
+PROXMOX_API_HOST: "pve01.example.lan"
+
+# API user in `name@realm` form. `root@pam` works but prefer a dedicated user
+# in the `pve` realm with only the permissions it needs.
+PROXMOX_API_USER: "molecule@pve"
+
+# API token credentials — create under Datacenter -> Permissions -> API Tokens.
+# Token ID is just the short label; the secret is shown ONCE at creation.
+PROXMOX_API_TOKEN_ID: "molecule-ci"
+PROXMOX_API_TOKEN_SECRET: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+# Proxmox node that will host the clones. Run `pvesh get /nodes` to list.
+PROXMOX_NODE: "pve01"
+
+# SSH user created inside the cloud-init templates (must have passwordless
+# sudo + authorized_keys populated with the pubkey for PROXMOX_SSH_IDENTITY_FILE).
+PROXMOX_SSH_USER: "ansible"
+PROXMOX_SSH_IDENTITY_FILE: "~/.ssh/id_rsa"
+
+# Default storage pool for cloned VM disks (must exist on PROXMOX_NODE and
+# support `images` content). Run `pvesm status` to list candidates.
+PROXMOX_STORAGE: "local-lvm"
+
+# Default network bridge attached to new VMs. `vmbr0` is the stock default.
+PROXMOX_NETWORK_BRIDGE: "vmbr0"

@@ -1,0 +1,7 @@
+---
+# Shared test overrides. Unlike the retired Docker lab, VMs have real
+# block devices, so disk prechecks run normally. The summary table is
+# disabled because molecule test runs non-interactively and the table's
+# pause prompt fights with Molecule's output capture.
+common_patching_verbose_summary: false
+common_patching_skip_disk_checks: false

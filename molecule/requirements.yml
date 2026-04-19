@@ -1,0 +1,17 @@
+---
+# Ansible collections needed by the Molecule test scenarios.
+# Install with: ansible-galaxy collection install -r molecule/requirements.yml
+collections:
+  # libvirt scenario — domain + network management on localhost
+  - name: community.libvirt
+  - name: ansible.posix
+
+  # vsphere scenario — VM lifecycle via vCenter
+  - name: community.vmware
+  - name: community.crypto  # openssh_keypair for per-scenario SSH keys
+
+  # proxmox scenario — driver uses community.general.proxmox_kvm on < 10.7,
+  # community.proxmox.proxmox_kvm on >= 10.7. Pin here to the pre-split
+  # line until molecule-proxmox ships a release that targets community.proxmox.
+  - name: community.general
+    version: "<10.7.0"
