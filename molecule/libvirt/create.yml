@@ -1,0 +1,234 @@
+---
+# Molecule delegated-driver create hook.
+#
+# For each platform in molecule.yml we:
+#   1. Download the upstream cloud qcow2 into a user-level cache (once).
+#   2. Generate a per-scenario SSH keypair (once).
+#   3. Build a per-instance overlay qcow2 backed by the cached base.
+#   4. Render a cloud-init NoCloud seed ISO (user-data + meta-data).
+#   5. Define + start a KVM domain via community.libvirt.virt.
+#   6. Poll for a DHCP lease on the default NAT network.
+#   7. Write Molecule's instance-config so ssh details survive between steps.
+#
+# Requires the host to have: libvirtd running, user in the 'libvirt' group,
+# qemu-img, and cloud-localds (from cloud-image-utils on Debian/Ubuntu,
+# or genisoimage / xorriso as a fallback). See README.md.
+- name: Create libvirt/KVM instances for Molecule
+  hosts: localhost
+  gather_facts: false
+  vars:
+    libvirt_uri: qemu:///system
+    cache_dir: "{{ lookup('env', 'HOME') }}/.cache/molecule-libvirt"
+    image_cache_dir: "{{ cache_dir }}/images"
+    state_dir: "{{ molecule_ephemeral_directory }}/libvirt-state"
+    ssh_key_path: "{{ cache_dir }}/id_ed25519"
+    ssh_key_pub_path: "{{ ssh_key_path }}.pub"
+    ansible_user: ansible
+  tasks:
+    - name: Ensure cache + state directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ cache_dir }}"
+        - "{{ image_cache_dir }}"
+        - "{{ state_dir }}"
+
+    - name: Generate per-scenario SSH keypair (once)
+      ansible.builtin.command:
+        cmd: ssh-keygen -t ed25519 -N '' -f {{ ssh_key_path }} -C molecule-libvirt
+        creates: "{{ ssh_key_path }}"
+
+    - name: Read SSH public key
+      ansible.builtin.slurp:
+        src: "{{ ssh_key_pub_path }}"
+      register: ssh_pubkey_slurp
+
+    - name: Download upstream cloud images (cached)
+      ansible.builtin.get_url:
+        url: "{{ item.image_url }}"
+        dest: "{{ image_cache_dir }}/{{ item.image }}"
+        mode: "0644"
+        timeout: 600
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }} ({{ item.image }})"
+
+    - name: Build per-instance overlay qcow2 (backed by cached base)
+      ansible.builtin.command:
+        cmd: >-
+          qemu-img create -f qcow2
+          -F qcow2
+          -b {{ image_cache_dir }}/{{ item.image }}
+          {{ state_dir }}/{{ item.name }}.qcow2
+        creates: "{{ state_dir }}/{{ item.name }}.qcow2"
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Render cloud-init user-data per instance
+      ansible.builtin.copy:
+        dest: "{{ state_dir }}/{{ item.name }}-user-data"
+        mode: "0644"
+        content: |
+          #cloud-config
+          hostname: {{ item.name }}
+          fqdn: {{ item.name }}.molecule.local
+          manage_etc_hosts: true
+          users:
+            - name: {{ ansible_user }}
+              groups: [sudo, wheel]
+              shell: /bin/bash
+              sudo: 'ALL=(ALL) NOPASSWD:ALL'
+              lock_passwd: true
+              ssh_authorized_keys:
+                - {{ ssh_pubkey_slurp.content | b64decode | trim }}
+          ssh_pwauth: false
+          disable_root: true
+          package_update: false
+          package_upgrade: false
+          # Don't let cloud-init touch networking; libvirt's default NAT +
+          # DHCP is all we need and fighting cloud-init wastes boot time.
+          network:
+            config: disabled
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Render cloud-init meta-data per instance
+      ansible.builtin.copy:
+        dest: "{{ state_dir }}/{{ item.name }}-meta-data"
+        mode: "0644"
+        content: |
+          instance-id: {{ item.name }}
+          local-hostname: {{ item.name }}
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Build NoCloud seed ISO per instance (cloud-localds)
+      ansible.builtin.command:
+        cmd: >-
+          cloud-localds
+          {{ state_dir }}/{{ item.name }}-seed.iso
+          {{ state_dir }}/{{ item.name }}-user-data
+          {{ state_dir }}/{{ item.name }}-meta-data
+        creates: "{{ state_dir }}/{{ item.name }}-seed.iso"
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Define libvirt domain per instance
+      community.libvirt.virt:
+        command: define
+        uri: "{{ libvirt_uri }}"
+        xml: |
+          <domain type='kvm'>
+            <name>{{ item.name }}</name>
+            <memory unit='MiB'>{{ item.memory | default(2048) }}</memory>
+            <vcpu>{{ item.cpus | default(2) }}</vcpu>
+            <os>
+              <type arch='x86_64' machine='q35'>hvm</type>
+              <boot dev='hd'/>
+            </os>
+            <features>
+              <acpi/>
+              <apic/>
+            </features>
+            <cpu mode='host-passthrough' check='none'/>
+            <clock offset='utc'/>
+            <on_poweroff>destroy</on_poweroff>
+            <on_reboot>restart</on_reboot>
+            <on_crash>destroy</on_crash>
+            <devices>
+              <emulator>/usr/bin/qemu-system-x86_64</emulator>
+              <disk type='file' device='disk'>
+                <driver name='qemu' type='qcow2'/>
+                <source file='{{ state_dir }}/{{ item.name }}.qcow2'/>
+                <target dev='vda' bus='virtio'/>
+              </disk>
+              <disk type='file' device='cdrom'>
+                <driver name='qemu' type='raw'/>
+                <source file='{{ state_dir }}/{{ item.name }}-seed.iso'/>
+                <target dev='sda' bus='sata'/>
+                <readonly/>
+              </disk>
+              <interface type='network'>
+                <source network='default'/>
+                <model type='virtio'/>
+              </interface>
+              <serial type='pty'>
+                <target port='0'/>
+              </serial>
+              <console type='pty'>
+                <target type='serial' port='0'/>
+              </console>
+              <graphics type='vnc' port='-1' autoport='yes' listen='127.0.0.1'/>
+              <rng model='virtio'>
+                <backend model='random'>/dev/urandom</backend>
+              </rng>
+            </devices>
+          </domain>
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Start libvirt domain per instance
+      community.libvirt.virt:
+        name: "{{ item.name }}"
+        state: running
+        uri: "{{ libvirt_uri }}"
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Wait for DHCP lease on the default network per instance
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          virsh -c {{ libvirt_uri }} domifaddr {{ item.name }}
+          | awk '/ipv4/ {split($4,a,"/"); print a[1]; exit}'
+      args:
+        executable: /bin/bash
+      register: domifaddr_result
+      retries: 60
+      delay: 5
+      until: domifaddr_result.stdout | length > 0
+      changed_when: false
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Build instance-config payload for Molecule
+      ansible.builtin.set_fact:
+        instance_conf:
+          - instance: "{{ item.item.name }}"
+            address: "{{ item.stdout }}"
+            user: "{{ ansible_user }}"
+            port: 22
+            identity_file: "{{ ssh_key_path }}"
+      loop: "{{ domifaddr_result.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      register: instance_conf_collected
+
+    - name: Flatten collected instance-config entries
+      ansible.builtin.set_fact:
+        instance_conf_list: "{{ instance_conf_collected.results | map(attribute='ansible_facts.instance_conf') | flatten }}"
+
+    - name: Persist Molecule instance-config file
+      ansible.builtin.copy:
+        dest: "{{ molecule_instance_config }}"
+        mode: "0644"
+        content: "{{ instance_conf_list | to_nice_yaml }}"
+
+    - name: Wait for SSH to answer on every instance
+      ansible.builtin.wait_for:
+        host: "{{ item.address }}"
+        port: "{{ item.port }}"
+        timeout: 300
+        search_regex: SSH
+      loop: "{{ instance_conf_list }}"
+      loop_control:
+        label: "{{ item.instance }} ({{ item.address }})"

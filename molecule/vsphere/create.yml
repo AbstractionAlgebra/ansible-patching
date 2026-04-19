@@ -1,0 +1,112 @@
+---
+# Molecule create — clones VMs from cloud-init templates on vCenter, waits
+# for each guest to acquire an IP, then writes molecule_instance_config so
+# Molecule knows how to reach them over SSH for prepare/converge/verify.
+#
+# Connection vars (vcenter_*, vsphere_*) come from vsphere_vars.yml. The
+# path is MOLECULE_VSPHERE_VARS — see README for how to set it. The
+# default fallback lets `ansible-playbook --syntax-check` succeed without
+# credentials present.
+- name: Create vSphere VMs for Molecule scenario
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ lookup('env', 'MOLECULE_VSPHERE_VARS') | default(playbook_dir ~ '/vsphere_vars.yml.example', true) }}"
+  vars:
+    ssh_key_path: "{{ vsphere_ssh_key_path | default(lookup('env', 'HOME') ~ '/.cache/molecule-vsphere/id_ed25519') }}"
+    guest_user: "{{ vsphere_guest_user | default('ansible') }}"
+
+  tasks:
+    - name: Ensure SSH key directory exists
+      ansible.builtin.file:
+        path: "{{ ssh_key_path | dirname }}"
+        state: directory
+        mode: "0700"
+
+    - name: Generate Molecule SSH key pair if missing
+      community.crypto.openssh_keypair:
+        path: "{{ ssh_key_path }}"
+        type: ed25519
+        comment: molecule-vsphere
+        mode: "0600"
+      register: ssh_keypair
+
+    - name: Read public key for cloud-init injection
+      ansible.builtin.slurp:
+        src: "{{ ssh_key_path }}.pub"
+      register: ssh_pubkey_slurp
+
+    - name: Decode public key
+      ansible.builtin.set_fact:
+        ssh_pubkey: "{{ ssh_pubkey_slurp.content | b64decode | trim }}"
+
+    - name: Clone + power on VMs from cloud-init templates
+      community.vmware.vmware_guest:
+        hostname: "{{ vcenter_hostname }}"
+        username: "{{ vcenter_username }}"
+        password: "{{ vcenter_password }}"
+        validate_certs: "{{ vcenter_validate_certs | default(true) }}"
+        datacenter: "{{ vsphere_datacenter }}"
+        cluster: "{{ vsphere_cluster }}"
+        folder: "{{ vsphere_folder }}"
+        datastore: "{{ vsphere_datastore }}"
+        name: "{{ item.name }}"
+        template: "{{ item.template }}"
+        state: poweredon
+        wait_for_ip_address: true
+        hardware:
+          num_cpus: "{{ item.cpu | default(2) }}"
+          memory_mb: "{{ item.memory_mb | default(2048) }}"
+        networks:
+          - name: "{{ vsphere_network }}"
+            type: dhcp
+            device_type: vmxnet3
+        # Use VMware guest customization — this is the reliable path
+        # across 7.0u3 / 8.0. cloud-init on the template will still
+        # honor the injected user-data via customvalues (guestinfo).
+        customization:
+          hostname: "{{ item.name }}"
+          domain: local
+        customvalues:
+          - key: guestinfo.userdata.encoding
+            value: base64
+          - key: guestinfo.userdata
+            value: "{{ cloud_init_userdata | b64encode }}"
+      vars:
+        cloud_init_userdata: |
+          #cloud-config
+          users:
+            - name: {{ guest_user }}
+              sudo: ALL=(ALL) NOPASSWD:ALL
+              shell: /bin/bash
+              ssh_authorized_keys:
+                - {{ ssh_pubkey }}
+          ssh_pwauth: false
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: vm_create
+
+    - name: Collect primary IPs for each VM
+      ansible.builtin.set_fact:
+        molecule_instances: >-
+          {{
+            molecule_instances | default([]) + [{
+              'instance': item.item.name,
+              'address': item.instance.ipv4 | default(item.instance.hw_eth0.ipaddresses[0]),
+              'user': guest_user,
+              'port': 22,
+              'identity_file': ssh_key_path,
+            }]
+          }}
+      loop: "{{ vm_create.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: vm_create.results is defined
+
+    - name: Write Molecule instance-config
+      ansible.builtin.copy:
+        content: "{{ molecule_instances | default([]) | to_nice_yaml(indent=2) }}"
+        dest: "{{ molecule_instance_config }}"
+        mode: "0600"

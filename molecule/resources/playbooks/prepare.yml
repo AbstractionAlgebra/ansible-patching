@@ -1,0 +1,59 @@
+---
+# Molecule prepare — bridges the gap between "SSH is listening" and "the VM
+# is actually ready for Ansible work". Cloud-init opens sshd well before it
+# finishes creating users and populating /etc, so we wait for cloud-init to
+# report done before anything else. We also silence package-manager timers
+# that would otherwise race the converge step and break idempotence.
+- name: Ready VM instances for patching
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait for SSH + Python to be usable
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Wait for cloud-init to finish (ignored if cloud-init is absent)
+      ansible.builtin.command: cloud-init status --wait
+      register: cloudinit_status
+      changed_when: false
+      failed_when: false
+      become: true
+
+    - name: Gather facts now that the host is ready
+      ansible.builtin.setup:
+
+    - name: Disable unattended-upgrades timers on Ubuntu (prevents idempotence races)
+      when: ansible_os_family == 'Debian'
+      become: true
+      block:
+        - name: Stop + mask apt background timers
+          ansible.builtin.systemd:
+            name: "{{ item }}"
+            state: stopped
+            enabled: false
+            masked: true
+          loop:
+            - apt-daily.timer
+            - apt-daily-upgrade.timer
+            - unattended-upgrades.service
+          failed_when: false
+
+    - name: Disable dnf-automatic timers on RHEL (prevents idempotence races)
+      when: ansible_os_family == 'RedHat'
+      become: true
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+        masked: true
+      loop:
+        - dnf-automatic.timer
+        - dnf-automatic-install.timer
+      failed_when: false
+
+    - name: Install dnf-utils on RHEL (role needs needs-restarting)
+      when: ansible_os_family == 'RedHat'
+      become: true
+      ansible.builtin.dnf:
+        name: dnf-utils
+        state: present

@@ -5,9 +5,9 @@ Ansible playbook + role for routine OS package patching on Ubuntu 22.04/24.04 an
 ## Supported platforms
 
 - Ubuntu 22.04, 24.04
-- RHEL 8, 9
+- RHEL-family 8, 9 — `RedHat`, `Rocky`, and `AlmaLinux`
 
-Rocky Linux, AlmaLinux, and Oracle Linux are **not** supported (role matches `ansible_distribution == 'RedHat'` only).
+Oracle Linux, CentOS Stream, and other RHEL derivatives are not tested but can be enabled by adding their distribution name to the OS check in `roles/common_patching/tasks/main.yml` and `tasks/precheck.yml`.
 
 ## Quick start
 
@@ -88,20 +88,19 @@ When `common_patching_verbose_summary` is enabled, the playbook prints a table p
 
 ## Test lab
 
-A Docker-based test environment lives in `test-lab/`. It spins up an 8-host matrix (Ubuntu 22.04/24.04 + RHEL 8/9, current and stale variants) plus two broken-repo containers for rescue-path testing.
+Full-VM test scenarios live under `molecule/`, with one scenario per backend: local **libvirt/KVM** (primary), **VMware vSphere**, and **Proxmox VE**. All three exercise the same role, the same platforms, and the same assertions — only the VM provisioner differs.
 
 ```bash
-# Full matrix run with assertions
-./test-lab/run-test.sh --reset --matrix
+# One-time setup
+pip install -r molecule/requirements.txt
+ansible-galaxy collection install -r molecule/requirements.yml
 
-# Idempotency check (second run must report no changes)
-./test-lab/run-test.sh --reset --matrix --idempotent
+# Full lifecycle against local KVM (create → converge → idempotence → verify → destroy)
+molecule test -s libvirt
 
-# Broken-repo containers (expects ansible-playbook to fail)
-./test-lab/run-test.sh --reset --broken
-
-# Tear down and reclaim disk
-./test-lab/run-test.sh --down --prune
+# Same against vSphere or Proxmox (requires backend credentials + prebuilt templates)
+molecule test -s vsphere
+molecule test -s proxmox
 ```
 
-See [`test-lab/`](test-lab/) and [`roles/common_patching/README.md`](roles/common_patching/README.md) for deeper detail.
+See [`molecule/README.md`](molecule/README.md) for setup and the per-scenario READMEs for backend prerequisites, plus [`roles/common_patching/README.md`](roles/common_patching/README.md) for role detail.

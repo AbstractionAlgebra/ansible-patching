@@ -1,0 +1,37 @@
+---
+# Molecule destroy — removes every VM in the scenario's platforms list
+# from vCenter. Idempotent: community.vmware.vmware_guest with
+# state: absent returns ok (not changed) if the VM is already gone.
+- name: Destroy vSphere VMs for Molecule scenario
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ lookup('env', 'MOLECULE_VSPHERE_VARS') | default(playbook_dir ~ '/vsphere_vars.yml.example', true) }}"
+
+  tasks:
+    - name: Power off + delete VMs
+      community.vmware.vmware_guest:
+        hostname: "{{ vcenter_hostname }}"
+        username: "{{ vcenter_username }}"
+        password: "{{ vcenter_password }}"
+        validate_certs: "{{ vcenter_validate_certs | default(true) }}"
+        datacenter: "{{ vsphere_datacenter }}"
+        folder: "{{ vsphere_folder }}"
+        name: "{{ item.name }}"
+        state: absent
+        force: true
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: vm_destroy
+      failed_when:
+        - vm_destroy.failed is defined
+        - vm_destroy.failed
+        - "'not found' not in (vm_destroy.msg | default(''))"
+
+    - name: Clear Molecule instance-config
+      ansible.builtin.copy:
+        content: "[]\n"
+        dest: "{{ molecule_instance_config }}"
+        mode: "0600"

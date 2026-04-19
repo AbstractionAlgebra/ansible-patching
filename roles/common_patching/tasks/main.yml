@@ -28,11 +28,11 @@
         - ansible_distribution == 'Ubuntu'
         - ansible_distribution_version in ['22.04', '24.04']
 
-    - name: Run RHEL patching tasks
+    - name: Run RHEL-family patching tasks
       ansible.builtin.include_tasks: rhel.yml
       when:
         - common_patching_supported_os | bool
-        - ansible_distribution == 'RedHat'
+        - ansible_distribution in ['RedHat', 'Rocky', 'AlmaLinux']
         - ansible_distribution_major_version in ['8', '9']
 
     - name: Run postchecks
