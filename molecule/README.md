@@ -23,10 +23,24 @@ All scenarios provision four platforms — `ubuntu2204`, `ubuntu2404`, `rhel8`, 
 
 ## One-time setup
 
+Molecule and its drivers are installed into a project-local Python virtual environment. On PEP 668 systems (Ubuntu 24.04+, Debian 12+) a venv is required; on older systems it's still the recommended path so `molecule`, `ansible`, and `molecule-proxmox` all resolve against the same Python.
+
 ```bash
+# From the repo root
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
 pip install -r molecule/requirements.txt
 ansible-galaxy collection install -r molecule/requirements.yml
 ```
+
+Re-activate the venv in each new shell before running molecule:
+
+```bash
+source .venv/bin/activate
+```
+
+On Ubuntu/Debian, `python3-venv` (or `python3-full`) must be installed first: `sudo apt install python3-venv`.
 
 Then follow the per-scenario README for backend-specific prerequisites (libvirt packages, vCenter credentials, Proxmox API tokens, VM templates).
 

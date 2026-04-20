@@ -103,9 +103,15 @@ yellow `UNREACHABLE`); set `NO_COLOR=1` to disable.
 Full-VM test scenarios live under `molecule/`, with one scenario per backend: local **libvirt/KVM** (primary), **VMware vSphere**, and **Proxmox VE**. All three exercise the same role, the same platforms, and the same assertions — only the VM provisioner differs.
 
 ```bash
-# One-time setup
+# One-time setup — project-local venv (required on Ubuntu 24.04+ / Debian 12+)
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
 pip install -r molecule/requirements.txt
 ansible-galaxy collection install -r molecule/requirements.yml
+
+# Re-activate the venv in each new shell:
+#   source .venv/bin/activate
 
 # Full lifecycle against local KVM (create → converge → idempotence → verify → destroy)
 molecule test -s libvirt

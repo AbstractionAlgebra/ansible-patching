@@ -9,9 +9,15 @@ create/destroy are handled natively by the plugin.
 
 ### Python + Ansible
 
+Install into the project-local venv described in [`molecule/README.md`](../README.md#one-time-setup):
+
 ```bash
-pip install 'molecule>=6,<=25.4' molecule-proxmox proxmoxer requests
+# From the repo root
+source .venv/bin/activate
+pip install -r molecule/requirements.txt
 ```
+
+`molecule/requirements.txt` already pins `molecule-proxmox`, `proxmoxer`, and `requests` at the versions this scenario expects.
 
 ### Ansible collections
 
