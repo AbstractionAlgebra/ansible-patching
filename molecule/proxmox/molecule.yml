@@ -69,6 +69,14 @@ platforms:
     cores: 2
     memory: 2048
 
+  - name: patch-rocky9
+    template_name: rocky-9-cloudinit-tmpl
+    groups:
+      - patch_targets
+    host_class: rocky9
+    cores: 2
+    memory: 2048
+
 provisioner:
   name: ansible
   log: true
