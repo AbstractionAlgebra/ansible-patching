@@ -3,3 +3,4 @@ group_vars/
 # Molecule scenario secrets — never commit real credentials.
 vsphere_vars.yml
 proxmox_vars.yml
+.venv/

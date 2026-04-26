@@ -60,8 +60,7 @@
 
   # The end-of-run host summary table is rendered by the angel.summary.table
   # callback (vendored at callback_plugins/table.py, enabled via ansible.cfg).
-  # Per-host values come from the set_stats task in
-  # roles/common_patching/tasks/summary.yml.
+  # Per-host values come from the set_stats task in roles/common_patching/tasks/summary.yml.
   #
   # To control column order and headers explicitly, set environment variables
   # before invoking ansible-playbook, e.g.:
