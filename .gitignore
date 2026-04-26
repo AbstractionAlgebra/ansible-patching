@@ -7,3 +7,13 @@ proxmox_vars.yml
 # Python virtual environments
 .venv/
 venv/
+
+# Claude Code workspace (worktrees, scratch, locks)
+.claude/
+
+# Ansible runtime artifacts
+*.retry
+
+# Python bytecode
+__pycache__/
+*.pyc
