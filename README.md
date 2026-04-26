@@ -48,7 +48,18 @@ All variables use the `common_patching_` prefix. Set them in `group_vars`, `host
 
 ## Output
 
-When `common_patching_verbose_summary` is enabled, the playbook prints a table per host showing: hostname, OS, current kernel, next-boot kernel, updates applied, package count, reboot status, and final state.
+When `common_patching_verbose_summary` is enabled (the default), each host
+publishes its summary via `set_stats` and the **angel.summary.table** callback
+(vendored at `callback_plugins/table.py`, enabled in `ansible.cfg`) prints a
+dynamic-width table after the PLAY RECAP. Columns: Hostname, OS, packages
+updated, current kernel, next-boot kernel, reboot recommended, final state,
+and Status (`OK` / `CHANGED` / `FAILED` / `UNREACHABLE`).
+
+To control column order or override headers, set environment variables when
+running the playbook (see comments in `patch_linux.yml`). To capture the
+table to a log file, set `ANSIBLE_TABLE_LOG_FILE=/path/to/file`. The Status
+column is colored on TTY output (green `OK`, cyan `CHANGED`, red `FAILED`,
+yellow `UNREACHABLE`); set `NO_COLOR=1` to disable.
 
 **Final states:**
 
@@ -84,7 +95,8 @@ When `common_patching_verbose_summary` is enabled, the playbook prints a table p
 | Privilege error | Confirm `become` works and the remote user can run the package manager |
 | Package lock | Wait for the competing process or clear the lock, then re-run |
 | Repo/GPG failure | Fix repository config outside this role |
-| Summary table breaks | Use `-e common_patching_verbose_summary=false` in environments with `no_new_privileges` set |
+| Summary table breaks | Use `-e common_patching_verbose_summary=false` to skip publishing per-host detail (just shows Hostname + Status) |
+| Callback not loaded | Confirm `ansible.cfg` is being read (run `ansible --version` and check the loaded config path) and that `callback_plugins = ./callback_plugins` is present |
 
 ## Test lab
 

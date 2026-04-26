@@ -11,3 +11,23 @@
       current_kernel: "{{ common_patching_current_kernel | default(ansible_kernel | default('unknown')) }}"
       next_boot_kernel: "{{ common_patching_next_boot_kernel | default(ansible_kernel | default('unknown')) }}"
       final_state: "{{ common_patching_final_state }}"
+
+# Publish per-host summary values for the angel.summary.table callback.
+# Loaded automatically via ansible.cfg's callbacks_enabled = table.
+# Keys here become columns in the end-of-run table; order is controlled
+# by ANSIBLE_TABLE_COLUMNS in patch_linux.yml's documented examples.
+# Setting common_patching_verbose_summary=false skips publication; the
+# callback then prints just Hostname + Status (the host status is still
+# useful even without the verbose detail columns).
+- name: Publish patching summary for end-of-run table
+  ansible.builtin.set_stats:
+    data:
+      os: "{{ common_patching_summary.os }}"
+      packages_updated: "{{ common_patching_summary.packages_updated }}"
+      current_kernel: "{{ common_patching_summary.current_kernel }}"
+      next_boot_kernel: "{{ common_patching_summary.next_boot_kernel }}"
+      reboot_recommended: "{{ common_patching_summary.reboot_recommended }}"
+      final_state: "{{ common_patching_summary.final_state }}"
+    per_host: true
+    aggregate: true
+  when: common_patching_verbose_summary | bool
