@@ -61,21 +61,37 @@ platforms:
     cores: 2
     memory: 2048
 
-  - name: patch-rhel9
-    template_name: rhel-9-cloudinit-tmpl
-    groups:
-      - patch_targets
-    host_class: rhel9
-    cores: 2
-    memory: 2048
-
-  - name: patch-rocky9
-    template_name: rocky-9-cloudinit-tmpl
-    groups:
-      - patch_targets
-    host_class: rocky9
-    cores: 2
-    memory: 2048
+  # patch-rhel9 and patch-rocky9 are temporarily disabled.
+  #
+  # The RHEL 9.7 (rhel-9.7-x86_64-kvm.qcow2) and Rocky 9 GenericCloud images
+  # we built templates 9003 and 9004 from don't boot cleanly under Proxmox 9.1
+  # / QEMU 10.1 with the legacy BIOS + i440fx defaults the older templates use:
+  #   - RHEL 9.7: kernel boots, then /init exits 127 -> kernel panic. Persists
+  #     under q35 + OVMF as well, suggesting a deeper QEMU/kernel compat
+  #     issue specific to the 5.14.0-611 kernel in this build.
+  #   - Rocky 9:  GRUB stops at "Probing EDD" — image is UEFI-first and the
+  #     BIOS Boot Partition has no GRUB stages installed.
+  #
+  # To re-enable: rebuild templates 9003/9004 with --bios ovmf --machine q35
+  # --efidisk0 local-lvm:1,format=raw,efitype=4m,pre-enrolled-keys=0 and
+  # uncomment the platform blocks below. See the worktree notes / git history
+  # for full diagnostic detail.
+  #
+  # - name: patch-rhel9
+  #   template_name: rhel-9-cloudinit-tmpl
+  #   groups:
+  #     - patch_targets
+  #   host_class: rhel9
+  #   cores: 2
+  #   memory: 2048
+  #
+  # - name: patch-rocky9
+  #   template_name: rocky-9-cloudinit-tmpl
+  #   groups:
+  #     - patch_targets
+  #   host_class: rocky9
+  #   cores: 2
+  #   memory: 2048
 
 provisioner:
   name: ansible
