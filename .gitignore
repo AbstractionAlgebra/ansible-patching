@@ -1,4 +1,6 @@
-group_vars/
+# Inventory group_vars (production secrets); anchored so molecule's
+# resources/group_vars (test overrides, no secrets) is not caught.
+/group_vars/
 
 # Molecule scenario secrets — never commit real credentials.
 vsphere_vars.yml

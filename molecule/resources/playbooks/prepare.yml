@@ -8,7 +8,32 @@
   hosts: all
   gather_facts: false
   tasks:
-    - name: Wait for SSH + Python to be usable
+    # RHEL 8 cloud images ship only /usr/libexec/platform-python (3.6) and no
+    # /usr/bin/python3 symlink, so Ansible's interpreter discovery resolves to
+    # a missing path. Unsubscribed RHEL 8 also has no repos, so `dnf install
+    # python3` fails. Symlink platform-python where it already exists; only
+    # fall back to package-install where platform-python is missing. Runs raw
+    # because Python may not yet be available. Idempotent everywhere.
+    - name: Wait for SSH and ensure python3 is on PATH (raw, no Python required)
+      ansible.builtin.raw: |
+        command -v python3 >/dev/null && exit 0
+        if [ -x /usr/libexec/platform-python ]; then
+          ln -sf /usr/libexec/platform-python /usr/bin/python3
+        elif command -v apt-get >/dev/null; then
+          apt-get update -qq && apt-get install -y python3
+        elif command -v dnf >/dev/null; then
+          dnf -y install python3
+        else
+          echo "no python3 path or package manager found" >&2; exit 1
+        fi
+      become: true
+      register: python_install
+      retries: 30
+      delay: 10
+      until: python_install is success
+      changed_when: false
+
+    - name: Wait for SSH + module-level connectivity (Python now available)
       ansible.builtin.wait_for_connection:
         timeout: 300
 

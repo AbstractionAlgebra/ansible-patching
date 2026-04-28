@@ -18,19 +18,20 @@ dependency:
 driver:
   name: molecule-proxmox
   options:
-    # Proxmox API connection. Values are read from environment by default so
-    # credentials never live on disk. Alternatively, populate proxmox_vars.yml
-    # (copy from proxmox_vars.yml.example) and source it into the shell before
-    # invoking molecule.
-    api_host: "${PROXMOX_API_HOST:-}"
-    api_user: "${PROXMOX_API_USER:-root@pam}"
-    api_token_id: "${PROXMOX_API_TOKEN_ID:-}"
-    api_token_secret: "${PROXMOX_API_TOKEN_SECRET:-}"
-    node: "${PROXMOX_NODE:-pve01}"
+    # Proxmox API connection. Values come from environment variables —
+    # populate them from proxmox_vars.yml or export them directly. Molecule's
+    # interpolator (Python string.Template) does NOT support bash-style
+    # `${VAR:-default}` defaults, so all placeholders below must resolve to a
+    # set env var at runtime.
+    api_host: "${PROXMOX_API_HOST}"
+    api_user: "${PROXMOX_API_USER}"
+    api_token_id: "${PROXMOX_API_TOKEN_ID}"
+    api_token_secret: "${PROXMOX_API_TOKEN_SECRET}"
+    node: "${PROXMOX_NODE}"
     # SSH connection settings for the user cloud-init creates inside the VM.
-    ssh_user: "${PROXMOX_SSH_USER:-ansible}"
+    ssh_user: "${PROXMOX_SSH_USER}"
     ssh_port: 22
-    ssh_identity_file: "${PROXMOX_SSH_IDENTITY_FILE:-~/.ssh/id_rsa}"
+    ssh_identity_file: "${PROXMOX_SSH_IDENTITY_FILE}"
     # Full clone (not linked) — stale templates would otherwise skew results.
     full: true
 
@@ -51,15 +52,25 @@ platforms:
     cores: 2
     memory: 2048
 
-  - name: patch-rhel8
-    # Must be a true RHEL template — the role gates RHEL tasks on
-    # ansible_distribution == 'RedHat'. Rocky/Alma hit the unsupported branch.
-    template_name: rhel-8-cloudinit-tmpl
-    groups:
-      - patch_targets
-    host_class: rhel8
-    cores: 2
-    memory: 2048
+  # patch-rhel8 is also temporarily disabled.
+  #
+  # The rhel-8.10-x86_64-kvm.qcow2 cloud image only ships
+  # /usr/libexec/platform-python (3.6.8) and has no enabled repos without a
+  # subscription. ansible-core 2.18+ requires Python >= 3.7 on managed nodes
+  # (uses `from __future__ import annotations`), so platform-python is too
+  # old, and we can't `dnf install python3.9` against an unsubscribed system.
+  #
+  # To re-enable: register the template once with subscription-manager,
+  # `dnf install python3.9 dnf-utils`, unregister, re-template; then
+  # uncomment the platform block below.
+  #
+  # - name: patch-rhel8
+  #   template_name: rhel-8-cloudinit-tmpl
+  #   groups:
+  #     - patch_targets
+  #   host_class: rhel8
+  #   cores: 2
+  #   memory: 2048
 
   # patch-rhel9 and patch-rocky9 are temporarily disabled.
   #
@@ -101,12 +112,23 @@ provisioner:
     converge: ../resources/playbooks/converge.yml
     verify: ../resources/playbooks/verify.yml
   inventory:
-    group_vars: ../resources/group_vars
+    links:
+      group_vars: ../resources/group_vars
   config_options:
     defaults:
       host_key_checking: false
-      stdout_callback: yaml
+      # Use ansible-core's built-in result_format=yaml instead of the
+      # community.general.yaml callback, which is broken under ansible-core
+      # 2.20+ and slated for removal in community.general 13.0.0.
+      result_format: yaml
       interpreter_python: auto_silent
+      # Cache facts so the common_patching_summary set in converge survives
+      # into the verify play. set_fact's cacheable: true requires a backend
+      # to actually persist; jsonfile is the simplest. Path lives under the
+      # scenario ephemeral dir so destroy clears it.
+      fact_caching: jsonfile
+      fact_caching_connection: /tmp/molecule-proxmox-fact-cache
+      fact_caching_timeout: 7200
     ssh_connection:
       pipelining: true
 

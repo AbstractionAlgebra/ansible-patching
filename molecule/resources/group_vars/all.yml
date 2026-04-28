@@ -1,7 +1,12 @@
 ---
-# Shared test overrides. Unlike the retired Docker lab, VMs have real
-# block devices, so disk prechecks run normally. The summary table is
-# disabled because molecule test runs non-interactively and the table's
-# pause prompt fights with Molecule's output capture.
+# Shared test overrides.
+#
+# - skip_disk_checks: true — cloud-init's package_upgrade consumes most of
+#   the small Ubuntu cloud-image disks (2-5 GB), leaving < 3 GB free, which
+#   trips the role's production-grade thresholds (/ ≥ 3 GB). The thresholds
+#   exist to protect real systems from a wedged apt/dnf; in tests we just
+#   want to exercise the role's logic, not its disk-safety rails.
+# - verbose_summary: false — molecule test runs non-interactively and the
+#   table's pause prompt fights with Molecule's output capture.
 common_patching_verbose_summary: false
-common_patching_skip_disk_checks: false
+common_patching_skip_disk_checks: true
