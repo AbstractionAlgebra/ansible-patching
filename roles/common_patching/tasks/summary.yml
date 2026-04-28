@@ -1,5 +1,6 @@
 - name: Build common patching summary
   ansible.builtin.set_fact:
+    cacheable: true
     common_patching_summary:
       host: "{{ inventory_hostname }}"
       os: "{{ ansible_distribution | default('unknown') }} {{ ansible_distribution_version | default('unknown') }}"
