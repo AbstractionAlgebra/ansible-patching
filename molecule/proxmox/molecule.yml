@@ -72,21 +72,29 @@ platforms:
   #   cores: 2
   #   memory: 2048
 
-  # patch-rhel9 and patch-rocky9 are temporarily disabled.
+  # patch-rhel9 and patch-rocky9 are disabled. Both RHEL 9.7 and the latest
+  # Rocky 9 GenericCloud image ship the *same* kernel
+  # (5.14.0-611.5.1.el9_7.x86_64); both panic identically at first boot
+  # under Proxmox 9.1 / QEMU 10.1:
   #
-  # The RHEL 9.7 (rhel-9.7-x86_64-kvm.qcow2) and Rocky 9 GenericCloud images
-  # we built templates 9003 and 9004 from don't boot cleanly under Proxmox 9.1
-  # / QEMU 10.1 with the legacy BIOS + i440fx defaults the older templates use:
-  #   - RHEL 9.7: kernel boots, then /init exits 127 -> kernel panic. Persists
-  #     under q35 + OVMF as well, suggesting a deeper QEMU/kernel compat
-  #     issue specific to the 5.14.0-611 kernel in this build.
-  #   - Rocky 9:  GRUB stops at "Probing EDD" — image is UEFI-first and the
-  #     BIOS Boot Partition has no GRUB stages installed.
+  #   Run /init as init process
+  #   Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
+  #   __x64_sys_exit_group ... do_group_exit ... panic
   #
-  # To re-enable: rebuild templates 9003/9004 with --bios ovmf --machine q35
-  # --efidisk0 local-lvm:1,format=raw,efitype=4m,pre-enrolled-keys=0 and
-  # uncomment the platform blocks below. See the worktree notes / git history
-  # for full diagnostic detail.
+  # Confirmed under both i440fx/seabios and q35/OVMF firmware combinations,
+  # so it's not a BIOS-vs-UEFI issue — dracut's /init in the initramfs is
+  # exec'ing exit_group(127), most likely a missing binary or a dracut/kernel
+  # regression specific to this 5.14.0-611 build interacting with QEMU 10.
+  #
+  # Template 9004 has been rebuilt with --bios ovmf --machine q35 --efidisk0
+  # (Rocky 9 is UEFI-first; this fixes the GRUB hang we used to see in BIOS
+  # mode) so it's ready to re-test against a future Rocky 9 image with a
+  # different kernel.
+  #
+  # To re-enable: source new RHEL 9 / Rocky 9 cloud images that don't carry
+  # the 5.14.0-611 kernel (try Rocky 9.4 / 9.5 GenericCloud or RHEL 9.5
+  # qcow2), rebuild the relevant template, smoke-test that qga responds on
+  # a clone, then uncomment the platform block below.
   #
   # - name: patch-rhel9
   #   template_name: rhel-9-cloudinit-tmpl
