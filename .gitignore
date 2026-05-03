@@ -16,6 +16,9 @@ venv/
 # Ansible runtime artifacts
 *.retry
 
+# Generated inventory pointing at live molecule-managed VMs
+.molecule-inventory.ini
+
 # Python bytecode
 __pycache__/
 *.pyc
