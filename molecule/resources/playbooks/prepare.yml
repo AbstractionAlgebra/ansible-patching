@@ -8,6 +8,22 @@
   hosts: all
   gather_facts: false
   tasks:
+    # molecule-proxmox declares create done as soon as the QEMU guest agent
+    # answers, which can race sshd on slow boots. Ansible's `until` retry
+    # logic does not fire on UNREACHABLE errors, so a raw task here will
+    # die outright if sshd hasn't bound port 22 yet. Poll the port from the
+    # control node first; this needs nothing on the target.
+    - name: Wait for sshd to accept TCP connections
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host | default(inventory_hostname) }}"
+        port: "{{ ansible_port | default(22) }}"
+        state: started
+        timeout: 300
+        delay: 5
+      delegate_to: localhost
+      vars:
+        ansible_connection: local
+
     # RHEL 8 cloud images ship only /usr/libexec/platform-python (3.6) and no
     # /usr/bin/python3 symlink, so Ansible's interpreter discovery resolves to
     # a missing path. Unsubscribed RHEL 8 also has no repos, so `dnf install
@@ -63,7 +79,7 @@
             - unattended-upgrades.service
           failed_when: false
 
-    - name: Disable dnf-automatic timers on RHEL (prevents idempotence races)
+    - name: Stop + mask RHEL background package services (prevents lock races)
       when: ansible_os_family == 'RedHat'
       become: true
       ansible.builtin.systemd:
@@ -74,6 +90,11 @@
       loop:
         - dnf-automatic.timer
         - dnf-automatic-install.timer
+        # PackageKit ships enabled in the Rocky 9 GenericCloud image and
+        # holds the rpm/dnf lock at first boot; the role's precheck will
+        # otherwise fail with "package manager lock detected".
+        - packagekit.service
+        - packagekit-offline-update.service
       failed_when: false
 
     - name: Install dnf-utils on RHEL (role needs needs-restarting)
