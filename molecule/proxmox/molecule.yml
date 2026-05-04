@@ -42,7 +42,7 @@ platforms:
       - patch_targets
     host_class: ubuntu2204
     cores: 2
-    memory: 2048
+    memory: 6144
 
   - name: patch-ubuntu2404
     template_name: ubuntu-2404-cloudinit-tmpl
@@ -50,7 +50,7 @@ platforms:
       - patch_targets
     host_class: ubuntu2404
     cores: 2
-    memory: 2048
+    memory: 6144
 
   # patch-rhel8 is also temporarily disabled.
   #
@@ -70,47 +70,35 @@ platforms:
   #     - patch_targets
   #   host_class: rhel8
   #   cores: 2
-  #   memory: 2048
+  #   memory: 6144
 
-  # patch-rhel9 and patch-rocky9 are disabled. Both RHEL 9.7 and the latest
-  # Rocky 9 GenericCloud image ship the *same* kernel
-  # (5.14.0-611.5.1.el9_7.x86_64); both panic identically at first boot
-  # under Proxmox 9.1 / QEMU 10.1:
+  # Earlier runs at 2048 MiB hit a kernel panic in dracut/init at first boot
+  # on the el9.7 5.14.0-611 kernel, originally diagnosed (incorrectly) as a
+  # kernel/QEMU regression. Bumping every platform to 6144 MiB on q35 + UEFI
+  # + host CPU resolves it — initramfs setup is what was OOMing. Keep the
+  # 6144 floor here in lockstep with the libvirt and vsphere scenarios.
   #
-  #   Run /init as init process
-  #   Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
-  #   __x64_sys_exit_group ... do_group_exit ... panic
-  #
-  # Confirmed under both i440fx/seabios and q35/OVMF firmware combinations,
-  # so it's not a BIOS-vs-UEFI issue — dracut's /init in the initramfs is
-  # exec'ing exit_group(127), most likely a missing binary or a dracut/kernel
-  # regression specific to this 5.14.0-611 build interacting with QEMU 10.
-  #
-  # Template 9004 has been rebuilt with --bios ovmf --machine q35 --efidisk0
-  # (Rocky 9 is UEFI-first; this fixes the GRUB hang we used to see in BIOS
-  # mode) so it's ready to re-test against a future Rocky 9 image with a
-  # different kernel.
-  #
-  # To re-enable: source new RHEL 9 / Rocky 9 cloud images that don't carry
-  # the 5.14.0-611 kernel (try Rocky 9.4 / 9.5 GenericCloud or RHEL 9.5
-  # qcow2), rebuild the relevant template, smoke-test that qga responds on
-  # a clone, then uncomment the platform block below.
-  #
-  # - name: patch-rhel9
-  #   template_name: rhel-9-cloudinit-tmpl
-  #   groups:
-  #     - patch_targets
-  #   host_class: rhel9
-  #   cores: 2
-  #   memory: 2048
-  #
-  # - name: patch-rocky9
-  #   template_name: rocky-9-cloudinit-tmpl
-  #   groups:
-  #     - patch_targets
-  #   host_class: rocky9
-  #   cores: 2
-  #   memory: 2048
+  # patch-rhel9 expects the rhel-9-cloudinit-tmpl template to have been built
+  # from a host that was registered with subscription-manager so BaseOS and
+  # AppStream were enabled at template-creation time; unregister before
+  # `qm template` so clones don't share a subscription identity. Without
+  # this, dnf has no enabled repos and the role's metadata-refresh precheck
+  # will fail.
+  - name: patch-rhel9
+    template_name: rhel-9-cloudinit-tmpl
+    groups:
+      - patch_targets
+    host_class: rhel9
+    cores: 2
+    memory: 6144
+
+  - name: patch-rocky9
+    template_name: rocky-9-cloudinit-tmpl
+    groups:
+      - patch_targets
+    host_class: rocky9
+    cores: 2
+    memory: 6144
 
 provisioner:
   name: ansible

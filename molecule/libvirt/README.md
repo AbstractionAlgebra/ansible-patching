@@ -14,6 +14,9 @@ Install on the workstation that runs `molecule`:
   equivalent package on your distro. `genisoimage` / `xorriso` alone is
   not enough: `create.yml` calls `cloud-localds` directly.
 - `qemu-img` (usually bundled with qemu-utils)
+- `ovmf` (Debian/Ubuntu) or `edk2-ovmf` (Fedora/RHEL) — every domain boots
+  UEFI via libvirt's `firmware='efi'` auto-resolution, which requires the
+  OVMF firmware descriptors to be installed and visible to libvirt.
 - Your user added to the `libvirt` group, logged out + back in, so
   `qemu:///system` works without sudo.
 - Ansible collections: `community.libvirt` and `ansible.posix`.
@@ -37,12 +40,21 @@ molecule destroy -s libvirt    # tear down
 
 ## Platforms
 
-| Name                | OS base                    | Memory | vCPU |
-| ------------------- | -------------------------- | ------ | ---- |
-| patch-ubuntu2204    | Ubuntu 22.04 cloud qcow2   | 2048   | 2    |
-| patch-ubuntu2404    | Ubuntu 24.04 cloud qcow2   | 2048   | 2    |
-| patch-rocky8        | Rocky Linux 8 cloud qcow2  | 2048   | 2    |
-| patch-rocky9        | Rocky Linux 9 cloud qcow2  | 2048   | 2    |
+| Name                | OS base                    | Memory (MiB) | vCPU |
+| ------------------- | -------------------------- | ------------ | ---- |
+| patch-ubuntu2204    | Ubuntu 22.04 cloud qcow2   | 6144         | 2    |
+| patch-ubuntu2404    | Ubuntu 24.04 cloud qcow2   | 6144         | 2    |
+| patch-rocky8        | Rocky Linux 8 cloud qcow2  | 6144         | 2    |
+| patch-rocky9        | Rocky Linux 9 cloud qcow2  | 6144         | 2    |
+
+Every domain boots with the same hardware contract, set in `create.yml`:
+
+- **Machine type:** `q35`
+- **Firmware:** UEFI (`<os firmware='efi'>` — libvirt auto-resolves OVMF)
+- **CPU model:** `host-passthrough` (the host CPU is exposed unchanged)
+
+A full scenario run therefore wants ~24 GiB of free RAM on the host
+(4 VMs × 6 GiB) plus the upstream qcow2 cache.
 
 ## Image cache
 

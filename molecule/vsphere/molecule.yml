@@ -25,7 +25,7 @@ platforms:
     os_family: Debian
     host_class: ubuntu2204
     cpu: 2
-    memory_mb: 2048
+    memory_mb: 6144
 
   - name: patch-ubuntu2404
     groups:
@@ -34,7 +34,7 @@ platforms:
     os_family: Debian
     host_class: ubuntu2404
     cpu: 2
-    memory_mb: 2048
+    memory_mb: 6144
 
   - name: patch-rhel8
     groups:
@@ -43,7 +43,7 @@ platforms:
     os_family: RedHat
     host_class: rhel8
     cpu: 2
-    memory_mb: 2048
+    memory_mb: 6144
 
   - name: patch-rhel9
     groups:
@@ -52,7 +52,7 @@ platforms:
     os_family: RedHat
     host_class: rhel9
     cpu: 2
-    memory_mb: 2048
+    memory_mb: 6144
 
 provisioner:
   name: ansible

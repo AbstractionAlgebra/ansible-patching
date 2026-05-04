@@ -42,6 +42,10 @@
         name: "{{ item.name }}"
         command: undefine
         uri: "{{ libvirt_uri }}"
+        # UEFI domains carry per-VM nvram; without this flag virsh refuses to
+        # undefine them. Safe on BIOS domains (no-op when nvram is absent).
+        flags:
+          - nvram
       loop: "{{ molecule_yml.platforms }}"
       loop_control:
         label: "{{ item.name }}"

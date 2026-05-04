@@ -24,7 +24,7 @@ platforms:
     image_url: https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img
     os_family: Debian
     host_class: ubuntu2204
-    memory: 2048
+    memory: 6144
     cpus: 2
 
   - name: patch-ubuntu2404
@@ -34,7 +34,7 @@ platforms:
     image_url: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
     os_family: Debian
     host_class: ubuntu2404
-    memory: 2048
+    memory: 6144
     cpus: 2
 
   - name: patch-rocky8
@@ -44,7 +44,7 @@ platforms:
     image_url: https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2
     os_family: RedHat
     host_class: rocky8
-    memory: 2048
+    memory: 6144
     cpus: 2
 
   - name: patch-rocky9
@@ -54,7 +54,7 @@ platforms:
     image_url: https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2
     os_family: RedHat
     host_class: rocky9
-    memory: 2048
+    memory: 6144
     cpus: 2
 
 provisioner:

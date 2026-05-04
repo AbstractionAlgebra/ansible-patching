@@ -32,6 +32,23 @@ driver + `community.vmware` / `vmware.vmware`.
    **only** if you're okay with the role marking them unsupported — see
    the role compatibility note below.
 
+   **Required template hardware (all four templates):**
+   - **Firmware:** EFI. In Packer's `vsphere-iso`, set `firmware = "efi"`
+     (or `"efi-secure"` if you want Secure Boot enabled).
+   - **Machine type / chipset:** the `vmware_guest` clone targets ESXi's
+     native virtualization, so this maps to a recent VM hardware version
+     with EFI support — **vmx-19 or later** is the minimum that's clean
+     with the `q35`-equivalent chipset and modern UEFI. Set
+     `vm_version = 19` (or higher) on the Packer builder.
+   - **CPU type:** **host-mode CPU** — leave Packer's CPU options at the
+     defaults (no EVC mode, no manually-set CPU vendor/model). The cluster
+     should be EVC-disabled for the templated VMs, or all hosts should
+     present the same CPU family so guests see the host CPU unchanged.
+   - **Memory:** at least **6144 MiB**. Molecule sets `memory_mb: 6144`
+     at clone time, so the template's memory is overridden, but build
+     templates with this floor in mind so you don't surprise yourself if
+     you ever boot the bare template.
+
 ## Credentials
 
 Copy the example vars file and fill in real values:

@@ -57,7 +57,7 @@
         wait_for_ip_address: true
         hardware:
           num_cpus: "{{ item.cpu | default(2) }}"
-          memory_mb: "{{ item.memory_mb | default(2048) }}"
+          memory_mb: "{{ item.memory_mb | default(6144) }}"
         networks:
           - name: "{{ vsphere_network }}"
             type: dhcp

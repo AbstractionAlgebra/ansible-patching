@@ -59,19 +59,44 @@ Build a template once per OS (abbreviated — see
 ```bash
 # On the Proxmox node, as root:
 wget https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img
-qm create 9000 --name ubuntu-2204-cloudinit-tmpl --memory 2048 --cores 2 --net0 virtio,bridge=vmbr0
+qm create 9000 \
+  --name ubuntu-2204-cloudinit-tmpl \
+  --memory 6144 \
+  --cores 2 \
+  --cpu host \
+  --machine q35 \
+  --bios ovmf \
+  --net0 virtio,bridge=vmbr0
+qm set 9000 --efidisk0 local-lvm:0,efitype=4m,pre-enrolled-keys=0,format=raw
 qm importdisk 9000 jammy-server-cloudimg-amd64.img local-lvm
-qm set 9000 --scsihw virtio-scsi-pci --scsi0 local-lvm:vm-9000-disk-0
+qm set 9000 --scsihw virtio-scsi-pci --scsi0 local-lvm:vm-9000-disk-1
 qm set 9000 --ide2 local-lvm:cloudinit
-qm set 9000 --boot c --bootdisk scsi0
+qm set 9000 --boot order=scsi0
 qm set 9000 --serial0 socket --vga serial0
 qm set 9000 --agent enabled=1
 qm set 9000 --ciuser ansible --sshkey /root/.ssh/molecule_ansible.pub
 qm template 9000
 ```
 
-Each template must have: qemu-guest-agent installed, an `ansible` user with
-passwordless sudo, and the molecule SSH pubkey in `authorized_keys`.
+**Hardware floor — applies to all four templates:**
+
+- `--memory 6144` (Molecule clones inherit this; the scenario's
+  `molecule.yml` also sets `memory: 6144` so a future bump on either
+  side won't surprise you)
+- `--cores 2`
+- `--cpu host` — the guest sees the host CPU directly; required for
+  consistent kernel feature detection across nodes
+- `--machine q35` — modern PCIe chipset
+- `--bios ovmf` + a separate `--efidisk0` — UEFI boot (the cloud images
+  ship a GPT layout with an ESP, so they boot fine under OVMF)
+
+Note the disk-id changes when an EFI disk is added: the imported cloud
+disk lands at `vm-9000-disk-1` (not `disk-0`) because the EFI disk takes
+slot 0. Adjust the `--scsi0` reference accordingly.
+
+Each template must also have: qemu-guest-agent installed, an `ansible`
+user with passwordless sudo, and the molecule SSH pubkey in
+`authorized_keys`.
 
 ## Credentials
 
