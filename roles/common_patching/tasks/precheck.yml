@@ -111,12 +111,14 @@
         update_cache: true
         cache_valid_time: 0
       register: common_patching_repo_check_result
+      changed_when: false
       when: ansible_distribution == 'Ubuntu'
 
     - name: Refresh dnf metadata for repository reachability check
       ansible.builtin.dnf:
         update_cache: true
       register: common_patching_repo_check_result
+      changed_when: false
       when: ansible_distribution in ['RedHat', 'Rocky', 'AlmaLinux']
 
     - name: Record successful metadata refresh from precheck
