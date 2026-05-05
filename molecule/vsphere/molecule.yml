@@ -62,11 +62,15 @@ provisioner:
     converge: ../resources/playbooks/converge.yml
     verify: ../resources/playbooks/verify.yml
   inventory:
-    group_vars: ../resources/group_vars
+    links:
+      group_vars: ../resources/group_vars
   config_options:
     defaults:
       host_key_checking: false
-      stdout_callback: yaml
+      # Use ansible-core's built-in result_format=yaml instead of the
+      # community.general.yaml callback, which is broken under ansible-core
+      # 2.20+ and slated for removal in community.general 13.0.0.
+      result_format: yaml
       interpreter_python: auto_silent
     ssh_connection:
       pipelining: true
