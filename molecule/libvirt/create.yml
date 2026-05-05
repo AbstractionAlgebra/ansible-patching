@@ -128,8 +128,19 @@
             <name>{{ item.name }}</name>
             <memory unit='MiB'>{{ item.memory | default(6144) }}</memory>
             <vcpu>{{ item.cpus | default(2) }}</vcpu>
-            <os firmware='efi'>
+            <os>
               <type arch='x86_64' machine='q35'>hvm</type>
+              <!-- UEFI without Secure Boot. Explicit paths (rather than
+                   firmware='efi' auto-resolution) because libvirt 10.x's
+                   auto-resolver fails on Ubuntu 24.04: it tries the
+                   secure-boot OVMF descriptors first (which need <smm/>
+                   and don't match this domain) and doesn't always fall
+                   through to the plain 60-edk2-x86_64 descriptor. The
+                   paths come from /usr/share/qemu/firmware/60-edk2-x86_64
+                   .json (mapping.executable + mapping.nvram-template) and
+                   are stable on Debian/Ubuntu via the `ovmf` package. -->
+              <loader readonly='yes' type='pflash' format='raw'>/usr/share/OVMF/OVMF_CODE_4M.fd</loader>
+              <nvram template='/usr/share/OVMF/OVMF_VARS_4M.fd'>/var/lib/libvirt/qemu/nvram/{{ item.name }}_VARS.fd</nvram>
               <boot dev='hd'/>
             </os>
             <features>

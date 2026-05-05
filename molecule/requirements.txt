@@ -6,8 +6,13 @@ ansible-core>=2.15
 molecule>=6.0,<=25.4.0  # upper bound comes from molecule-proxmox
 
 # libvirt scenario
-# (no pip deps — community.libvirt calls libvirt tooling on the host;
-#  install system packages separately: libvirt-daemon-system qemu-kvm cloud-image-utils)
+# Requires libvirt-dev system package on the control node so this builds:
+#   Debian/Ubuntu: sudo apt install libvirt-dev
+#   Fedora/RHEL:   sudo dnf install libvirt-devel
+# Plus the runtime stack: libvirt-daemon-system qemu-kvm qemu-utils
+#                         cloud-image-utils ovmf
+libvirt-python>=10.0
+lxml  # community.libvirt.virt parses domain XML via lxml
 
 # vsphere scenario
 pyvmomi>=8.0

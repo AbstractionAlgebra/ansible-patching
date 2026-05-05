@@ -6,6 +6,14 @@ collection; `create.yml` and `destroy.yml` own the full VM lifecycle.
 
 ## Host prerequisites
 
+The host must support KVM hardware virtualization — `/dev/kvm` must exist
+and the CPU must expose `vmx` (Intel) or `svm` (AMD). Run
+`virt-host-validate qemu` to confirm before installing anything else.
+Bare-metal Linux is the easy path; a VM-as-host works only with nested
+virtualization enabled and exposed (e.g. on VMware ESXi: enable
+"Hardware-assisted virtualization" on the guest; on Proxmox: pass
+`--cpu host,+vmx` or set `cpu: host` on a Proxmox-hosted L1).
+
 Install on the workstation that runs `molecule`:
 
 - `libvirt-daemon-system`, `libvirt-clients`, `qemu-kvm`, `qemu-utils`
@@ -15,8 +23,13 @@ Install on the workstation that runs `molecule`:
   not enough: `create.yml` calls `cloud-localds` directly.
 - `qemu-img` (usually bundled with qemu-utils)
 - `ovmf` (Debian/Ubuntu) or `edk2-ovmf` (Fedora/RHEL) — every domain boots
-  UEFI via libvirt's `firmware='efi'` auto-resolution, which requires the
-  OVMF firmware descriptors to be installed and visible to libvirt.
+  UEFI from `OVMF_CODE_4M.fd` + `OVMF_VARS_4M.fd` (paths are pinned in
+  `create.yml`; we don't use libvirt's `firmware='efi'` auto-resolver
+  because libvirt 10.x on Ubuntu 24.04 fails to fall through to the
+  non-secboot descriptor).
+- `libvirt-dev` (Debian/Ubuntu) or `libvirt-devel` (Fedora/RHEL) — needed
+  by `pip install libvirt-python`, which is in `molecule/requirements.txt`
+  because `community.libvirt.virt` imports it at runtime.
 - Your user added to the `libvirt` group, logged out + back in, so
   `qemu:///system` works without sudo.
 - Ansible collections: `community.libvirt` and `ansible.posix`.
@@ -50,7 +63,9 @@ molecule destroy -s libvirt    # tear down
 Every domain boots with the same hardware contract, set in `create.yml`:
 
 - **Machine type:** `q35`
-- **Firmware:** UEFI (`<os firmware='efi'>` — libvirt auto-resolves OVMF)
+- **Firmware:** UEFI without Secure Boot — explicit `<loader>` pointing at
+  `/usr/share/OVMF/OVMF_CODE_4M.fd` plus a per-domain nvram from
+  `/usr/share/OVMF/OVMF_VARS_4M.fd`
 - **CPU model:** `host-passthrough` (the host CPU is exposed unchanged)
 
 A full scenario run therefore wants ~24 GiB of free RAM on the host
