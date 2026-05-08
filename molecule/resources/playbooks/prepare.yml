@@ -27,10 +27,11 @@
     # ansible-core 2.18+ requires Python >= 3.7 on managed nodes (it uses
     # `from __future__ import annotations` in module_utils, which 3.6 can't
     # parse). The default /usr/bin/python3 on RHEL/Rocky/Alma 8 is
-    # platform-python 3.6, so we have to explicitly install python39 from
-    # AppStream and steer Ansible at it (see group_vars/el8.yml for the
-    # interpreter override). Other distros are fine with the auto-discovered
-    # python3. Runs raw because Python may not yet be importable.
+    # platform-python 3.6, so on EL8 we install ansible-core from AppStream
+    # which pulls /usr/bin/python3.12 as a hard dependency; group_vars/el8
+    # .yml then steers Ansible at python3.12. Other distros are fine with
+    # the auto-discovered python3. Runs raw because Python may not yet be
+    # importable.
     - name: Ensure a Python >= 3.7 is available (raw, no Python required)
       ansible.builtin.raw: |
         # Already-good case: python3 exists and is >= 3.7.
@@ -38,9 +39,12 @@
            python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3,7) else 1)' 2>/dev/null; then
           exit 0
         fi
-        # Pre-3.7 platform-python (RHEL/Rocky/Alma 8) — pull python39 from AppStream.
+        # EL8 (RHEL/Rocky/Alma 8): platform-python is 3.6. Install ansible-core
+        # from AppStream — it depends on python3.12, which gives us a 3.12
+        # interpreter. group_vars/el8.yml points ansible_python_interpreter at
+        # /usr/bin/python3.12 so this works without changing alternatives.
         if command -v dnf >/dev/null 2>&1 && grep -q '^VERSION_ID="8' /etc/os-release; then
-          dnf -y install python39 || dnf -y install python3.9
+          dnf -y install ansible-core
           exit 0
         fi
         # Other RHEL-family majors that are missing python3 entirely.

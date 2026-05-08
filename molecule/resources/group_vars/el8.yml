@@ -1,7 +1,8 @@
 ---
 # RHEL-family 8 hosts (RedHat, Rocky, AlmaLinux). The default /usr/bin/python3
 # on these distros is platform-python 3.6, but ansible-core 2.18+ requires
-# Python >= 3.7. prepare.yml installs python39 from AppStream; this var
-# tells Ansible to use that interpreter explicitly instead of auto-discovery
+# Python >= 3.7. The rocky-8-cloudinit-tmpl template ships ansible-core from
+# AppStream, which pulls in /usr/bin/python3.12 as a hard dependency. Tell
+# Ansible to use that interpreter explicitly instead of auto-discovery
 # (which would otherwise pick platform-python 3.6).
-ansible_python_interpreter: /usr/bin/python3.9
+ansible_python_interpreter: /usr/bin/python3.12

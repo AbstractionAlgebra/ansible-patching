@@ -97,31 +97,38 @@ platforms:
     cores: 2
     memory: 6144
 
-  # patch-rocky8 is disabled. Rocky 8 dodges the subscription half of the
-  # rhel-8 problem (we can `dnf install python39` from AppStream), but not
-  # the deeper Python/dnf-module mismatch:
+  # patch-rocky8 — disabled. Pre-built template is ready (vmid 9008 with
+  # python3.12 + ansible-core 2.16 from AppStream baked in, group_vars/el8
+  # .yml steers Ansible at /usr/bin/python3.12), but the deepest layer of
+  # the Rocky 8 stack remains incompatible with our controller's
+  # ansible-core 2.20:
   #
-  #   - ansible-core 2.18+ requires Python >= 3.7 on managed nodes; the
-  #     module shim uses `from __future__ import annotations`, which
-  #     platform-python (3.6) can't parse.
-  #   - The `ansible.builtin.dnf` module needs python3-dnf bindings, which
-  #     on Rocky/RHEL 8 are tied to platform-python 3.6 only — there is no
-  #     `python39-dnf`. Pointing ansible_python_interpreter at python3.9
-  #     gets prepare past wait_for_connection but then dnf-module tasks
-  #     fail with "Could not import the dnf python module".
+  #   The ansible.builtin.dnf module needs an interpreter that can BOTH
+  #   `import dnf` AND load the controller's modern module shim
+  #   (`from __future__ import annotations`, Python >= 3.7).
+  #   Rocky 8 has no such interpreter:
+  #     - python3.12 from AppStream — modern, no python3.12-dnf package
+  #     - platform-python 3.6 — has python3-dnf, can't parse 3.7+ syntax
+  #   The dnf module's auto-respawn fallback tries
+  #   /usr/libexec/platform-python and friends and gets the SyntaxError;
+  #   the controller-supplied error is "Could not import the dnf python
+  #   module using /usr/bin/python3.12".
   #
-  # Re-enabling needs one of: (a) ansible-core pinned < 2.18, (b) the role
-  # rewritten to use `command: dnf` instead of `ansible.builtin.dnf`, or
-  # (c) waiting for Rocky 8 to ship dnf5 with Python 3.9+ bindings.
+  # Re-enabling needs ONE of:
+  #   (a) ansible-core pinned to < 2.18 on the controller (project-wide)
+  #   (b) the role rewritten to use `command: dnf` instead of
+  #       ansible.builtin.dnf (loses idempotence reporting)
+  #   (c) Rocky 8 shipping a python3.12-dnf or dnf5 with modern bindings
+  #       (upstream change, not ours)
   #
-  # The rocky-8-cloudinit-tmpl template (vmid 9005) on the proxmox node
-  # remains in place and matches rocky-9 hardware, so re-enabling is just
-  # uncommenting this block once one of the above is resolved.
+  # The prepare.yml raw task installs ansible-core (and python3.12) on EL8
+  # hosts, and group_vars/el8.yml is in place — so when one of the above
+  # is resolved, this block can simply be uncommented.
   # - name: patch-rocky8
   #   template_name: rocky-8-cloudinit-tmpl
   #   groups:
   #     - patch_targets
-  #     - el8  # selects group_vars/el8.yml -> ansible_python_interpreter=/usr/bin/python3.9
+  #     - el8
   #   host_class: rocky8
   #   cores: 2
   #   memory: 6144
