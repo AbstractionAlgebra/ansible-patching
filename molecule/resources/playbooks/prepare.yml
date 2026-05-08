@@ -24,24 +24,37 @@
       vars:
         ansible_connection: local
 
-    # RHEL 8 cloud images ship only /usr/libexec/platform-python (3.6) and no
-    # /usr/bin/python3 symlink, so Ansible's interpreter discovery resolves to
-    # a missing path. Unsubscribed RHEL 8 also has no repos, so `dnf install
-    # python3` fails. Symlink platform-python where it already exists; only
-    # fall back to package-install where platform-python is missing. Runs raw
-    # because Python may not yet be available. Idempotent everywhere.
-    - name: Wait for SSH and ensure python3 is on PATH (raw, no Python required)
+    # ansible-core 2.18+ requires Python >= 3.7 on managed nodes (it uses
+    # `from __future__ import annotations` in module_utils, which 3.6 can't
+    # parse). The default /usr/bin/python3 on RHEL/Rocky/Alma 8 is
+    # platform-python 3.6, so we have to explicitly install python39 from
+    # AppStream and steer Ansible at it (see group_vars/el8.yml for the
+    # interpreter override). Other distros are fine with the auto-discovered
+    # python3. Runs raw because Python may not yet be importable.
+    - name: Ensure a Python >= 3.7 is available (raw, no Python required)
       ansible.builtin.raw: |
-        command -v python3 >/dev/null && exit 0
-        if [ -x /usr/libexec/platform-python ]; then
-          ln -sf /usr/libexec/platform-python /usr/bin/python3
-        elif command -v apt-get >/dev/null; then
-          apt-get update -qq && apt-get install -y python3
-        elif command -v dnf >/dev/null; then
-          dnf -y install python3
-        else
-          echo "no python3 path or package manager found" >&2; exit 1
+        # Already-good case: python3 exists and is >= 3.7.
+        if command -v python3 >/dev/null 2>&1 && \
+           python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3,7) else 1)' 2>/dev/null; then
+          exit 0
         fi
+        # Pre-3.7 platform-python (RHEL/Rocky/Alma 8) — pull python39 from AppStream.
+        if command -v dnf >/dev/null 2>&1 && grep -q '^VERSION_ID="8' /etc/os-release; then
+          dnf -y install python39 || dnf -y install python3.9
+          exit 0
+        fi
+        # Other RHEL-family majors that are missing python3 entirely.
+        if command -v dnf >/dev/null 2>&1; then
+          dnf -y install python3
+          exit 0
+        fi
+        # Debian/Ubuntu missing python3 (rare; cloud images ship it).
+        if command -v apt-get >/dev/null 2>&1; then
+          apt-get update -qq && apt-get install -y python3
+          exit 0
+        fi
+        echo "no python3 >= 3.7 candidate found" >&2
+        exit 1
       become: true
       register: python_install
       retries: 30

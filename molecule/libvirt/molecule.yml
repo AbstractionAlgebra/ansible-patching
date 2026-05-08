@@ -40,6 +40,7 @@ platforms:
   - name: patch-rocky8
     groups:
       - patch_targets
+      - el8  # selects group_vars/el8.yml -> ansible_python_interpreter=/usr/bin/python3.9
     image: Rocky-8-GenericCloud-Base.latest.x86_64.qcow2
     image_url: https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2
     os_family: RedHat
@@ -77,6 +78,10 @@ provisioner:
       interpreter_python: auto_silent
     ssh_connection:
       pipelining: true
+      # ServerAlive args keep the SSH master alive during long-running tasks
+      # so the control_master multiplexer doesn't die and cause spurious
+      # UNREACHABLE failures mid-prepare.
+      ssh_args: '-o ControlMaster=auto -o ControlPersist=120s -o ServerAliveInterval=30 -o ServerAliveCountMax=4'
 
 verifier:
   name: ansible

@@ -34,6 +34,10 @@ driver:
     ssh_identity_file: "${PROXMOX_SSH_IDENTITY_FILE}"
     # Full clone (not linked) — stale templates would otherwise skew results.
     full: true
+    # community.general.proxmox_kvm defaults to 30s for clone+create, which
+    # is too tight for 50G full clones on busy storage. Bumping to 10 min
+    # keeps the wait bounded but realistic.
+    timeout: 600
 
 platforms:
   - name: patch-ubuntu2204
@@ -68,6 +72,7 @@ platforms:
   #   template_name: rhel-8-cloudinit-tmpl
   #   groups:
   #     - patch_targets
+  #     - el8  # tells Ansible to use /usr/bin/python3.9 (see group_vars/el8.yml)
   #   host_class: rhel8
   #   cores: 2
   #   memory: 6144
@@ -91,6 +96,35 @@ platforms:
     host_class: rhel9
     cores: 2
     memory: 6144
+
+  # patch-rocky8 is disabled. Rocky 8 dodges the subscription half of the
+  # rhel-8 problem (we can `dnf install python39` from AppStream), but not
+  # the deeper Python/dnf-module mismatch:
+  #
+  #   - ansible-core 2.18+ requires Python >= 3.7 on managed nodes; the
+  #     module shim uses `from __future__ import annotations`, which
+  #     platform-python (3.6) can't parse.
+  #   - The `ansible.builtin.dnf` module needs python3-dnf bindings, which
+  #     on Rocky/RHEL 8 are tied to platform-python 3.6 only — there is no
+  #     `python39-dnf`. Pointing ansible_python_interpreter at python3.9
+  #     gets prepare past wait_for_connection but then dnf-module tasks
+  #     fail with "Could not import the dnf python module".
+  #
+  # Re-enabling needs one of: (a) ansible-core pinned < 2.18, (b) the role
+  # rewritten to use `command: dnf` instead of `ansible.builtin.dnf`, or
+  # (c) waiting for Rocky 8 to ship dnf5 with Python 3.9+ bindings.
+  #
+  # The rocky-8-cloudinit-tmpl template (vmid 9005) on the proxmox node
+  # remains in place and matches rocky-9 hardware, so re-enabling is just
+  # uncommenting this block once one of the above is resolved.
+  # - name: patch-rocky8
+  #   template_name: rocky-8-cloudinit-tmpl
+  #   groups:
+  #     - patch_targets
+  #     - el8  # selects group_vars/el8.yml -> ansible_python_interpreter=/usr/bin/python3.9
+  #   host_class: rocky8
+  #   cores: 2
+  #   memory: 6144
 
   - name: patch-rocky9
     template_name: rocky-9-cloudinit-tmpl
@@ -127,6 +161,11 @@ provisioner:
       fact_caching_timeout: 7200
     ssh_connection:
       pipelining: true
+      # ServerAlive args keep the SSH master alive during long-running tasks
+      # (apt update, dnf metadata refresh, fact gather on slow hosts) so the
+      # control_master multiplexer doesn't die mid-prepare and surface as
+      # spurious UNREACHABLE failures.
+      ssh_args: '-o ControlMaster=auto -o ControlPersist=120s -o ServerAliveInterval=30 -o ServerAliveCountMax=4'
 
 verifier:
   name: ansible
