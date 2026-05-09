@@ -61,32 +61,32 @@
         msg: >-
           Precheck failed: insufficient disk space
           / free: {{ ((common_patching_root_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
-          (required: 3072MB)
+          (required: {{ (common_patching_root_min_bytes | int / 1024 / 1024) | round(0, 'floor') | int }}MB)
       when:
         - not (common_patching_skip_disk_checks | bool)
-        - (common_patching_root_mount.size_available | default(0) | int) < 3221225472
+        - (common_patching_root_mount.size_available | default(0) | int) < (common_patching_root_min_bytes | int)
 
     - name: Fail when /var free space is below minimum
       ansible.builtin.fail:
         msg: >-
           Precheck failed: insufficient disk space
           /var free: {{ ((common_patching_var_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
-          (required: 2048MB)
+          (required: {{ (common_patching_var_min_bytes | int / 1024 / 1024) | round(0, 'floor') | int }}MB)
       when:
         - not (common_patching_skip_disk_checks | bool)
         - common_patching_var_mount.mount is defined
-        - (common_patching_var_mount.size_available | default(0) | int) < 2147483648
+        - (common_patching_var_mount.size_available | default(0) | int) < (common_patching_var_min_bytes | int)
 
     - name: Fail when /boot free space is below minimum
       ansible.builtin.fail:
         msg: >-
           Precheck failed: insufficient disk space
           /boot free: {{ ((common_patching_boot_mount.size_available | default(0) | int) / 1024 / 1024) | round(0, 'floor') | int }}MB
-          (required: 300MB)
+          (required: {{ (common_patching_boot_min_bytes | int / 1024 / 1024) | round(0, 'floor') | int }}MB)
       when:
         - not (common_patching_skip_disk_checks | bool)
         - common_patching_boot_mount.mount is defined
-        - (common_patching_boot_mount.size_available | default(0) | int) < 314572800
+        - (common_patching_boot_mount.size_available | default(0) | int) < (common_patching_boot_min_bytes | int)
 
     - name: Check for active package manager processes
       ansible.builtin.command:

@@ -5,6 +5,9 @@ common_patching_fail_on_unsupported_os: true
 common_patching_verbose_summary: true
 common_patching_host_class: ""
 common_patching_skip_disk_checks: false
+common_patching_root_min_bytes: 3221225472
+common_patching_var_min_bytes: 2147483648
+common_patching_boot_min_bytes: 314572800
 common_patching_upgrade_async_seconds: 3600
 common_patching_upgrade_poll_seconds: 30
 common_patching_security_only: false
